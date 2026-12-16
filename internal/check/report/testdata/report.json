@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "checks": [
+    {
+      "name": "golangci-lint",
+      "failures": 2,
+      "total": 3
+    },
+    {
+      "name": "go-test",
+      "failures": 2,
+      "total": 2
+    },
+    {
+      "name": "go-vet",
+      "failures": 2,
+      "total": 3
+    }
+  ],
+  "failures": [
+    {
+      "check": "golangci-lint",
+      "file": "internal/a/a.go",
+      "line": 12,
+      "col": 3,
+      "rule": "errcheck",
+      "message": "Error return value of `f.Close` is not checked"
+    },
+    {
+      "check": "golangci-lint",
+      "file": "internal/a/a.go",
+      "line": 30,
+      "col": 1,
+      "rule": "unused",
+      "message": "func `helper` is unused"
+    },
+    {
+      "check": "go-test",
+      "file": "internal/b/b_test.go",
+      "line": 40,
+      "rule": "TestParse",
+      "message": "TestParse failed",
+      "excerpt": "b_test.go:40: got \"x\", want \"y\"\n--- FAIL: TestParse (0.00s)"
+    },
+    {
+      "check": "go-test",
+      "file": "internal/c/c_test.go",
+      "line": 7,
+      "message": "panic",
+      "excerpt": "1\n2\n3\n… (truncated)"
+    },
+    {
+      "check": "go-vet",
+      "file": "/usr/lib/go/src/fmt/print.go",
+      "line": 5,
+      "message": "outside repo"
+    },
+    {
+      "check": "go-vet",
+      "message": "whole-output failure",
+      "excerpt": "line one\n\n```\n… (truncated)"
+    }
+  ],
+  "truncated": {
+    "go-vet": 1,
+    "golangci-lint": 1
+  }
+}
