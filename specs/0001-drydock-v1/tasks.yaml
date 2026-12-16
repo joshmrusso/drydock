@@ -1,0 +1,323 @@
+# Tasks for spec 0001 (Drydock v1): milestones M0 and M1 only.
+# M2+ are decomposed once M1 has merged, so they can build on what M0/M1 actually produced.
+# Drydock doesn't exist yet: these tasks are run by hand (Claude Code sessions + manual PRs).
+# From M2 on, tasks are imported with `drydock tasks import` and dispatched.
+
+scope:
+  spec: specs/0001-drydock-v1
+  milestones: [M0, M1]
+  acceptance: [AC-1, AC-2, AC-3, AC-35]
+  spikes: [S1, S2, S3, S4]
+
+tasks:
+  # ---------------------------------------------------------------- M0
+  - id: 0001-01
+    title: Repo scaffold
+    kind: setup
+    assignee: agent
+    milestone: M0
+    description: |
+      Go module `github.com/<owner>/drydock` (Go 1.25+ or the latest stable). Layout:
+      `cmd/drydock/` (CLI entry; stdlib `flag`-based subcommand dispatch or cobra, recorded in an
+      ADR), and `internal/{check,config,doctor,policy,egress,sandbox,auth,github,telegram,slipway,
+      store,provider,review,runlog}/` with package doc stubs only. Also `AGENTS.md` (Go
+      conventions, "run `make check` before finishing", untrusted-input rules), `Makefile`
+      (`build`, `test`, `lint`, `check`), `.golangci.yml`, `.gitignore`, `README.md` (one
+      paragraph + link to the spec), `docs/adr/0001-cli-framework.md`.
+      No behavior beyond `drydock version`.
+    depends_on: []
+    touches: ["go.mod", "go.sum", "cmd/**", "internal/**/doc.go", "AGENTS.md", "Makefile",
+              ".golangci.yml", ".gitignore", "README.md", "docs/adr/**"]
+    acceptance: []
+    verify: ["go build ./...", "go vet ./...", "go run ./cmd/drydock version"]
+    risk: low
+    category: setup
+    role_hint: coder.default
+
+  - id: 0001-02
+    title: GitHub repo and App
+    kind: setup
+    assignee: owner
+    milestone: M0
+    description: |
+      Manual owner checklist, written as `docs/setup/github.md` by an agent, carried out by the
+      owner:
+      1. Create a **private** repo `drydock` on the personal account and push the existing commits.
+      2. Create the GitHub App (owned by the personal account) with permissions contents:write,
+         pull_requests:write, statuses:write, checks:write, metadata:read only. No webhooks for
+         now (Drydock polls). Install it on `drydock` only.
+      3. Store the private key at `~/.config/drydock/github-app.pem` (0600) on the host that will
+         run Drydock, age-encrypted if you choose to; record the App ID and installation ID in
+         `~/.config/drydock/config.yaml`.
+      Branch protection and CODEOWNERS are v2 (no GitHub Pro; see C9.1/C9.3).
+    depends_on: [0001-01]
+    touches: ["docs/setup/github.md"]
+    acceptance: []
+    verify: ["test -s docs/setup/github.md"]
+    risk: high
+    category: setup
+    role_hint: coder.default
+
+  - id: 0001-03
+    title: Initial CI
+    kind: setup
+    assignee: agent
+    milestone: M0
+    description: |
+      GitHub Actions workflow `.github/workflows/ci.yml`: on PR and push to main, set up Go
+      (pinned version), run `go build ./...`, `go vet ./...`, `golangci-lint run` (pinned),
+      `go test -race ./...`. Job name `ci` (the required check name). Pin actions by SHA.
+      Minimal `permissions: contents: read`. Replaced by `drydock check` in 0001-16.
+    depends_on: [0001-01]
+    touches: [".github/workflows/**"]
+    acceptance: []
+    verify: ["actionlint .github/workflows/ci.yml"]
+    risk: high
+    category: setup
+    role_hint: coder.default
+
+  - id: 0001-04
+    title: drydock doctor
+    kind: code
+    assignee: agent
+    milestone: M0
+    description: |
+      `drydock doctor` runs a registry of checks, each `required` or `optional`, and prints one
+      line per check (ok / warn / fail + a fix hint).
+      Required in v1: docker or podman reachable; devcontainer CLI present; git ≥ 2.40; `bd`
+      present (version printed); GitHub App config present (key file exists, mode 0600, App ID
+      and installation ID set); every configured endpoint answers `GET /models`.
+      Optional: opencode, LiteLLM endpoint. The "claude in container image" check is registered
+      but reports `skip` until M2.
+      Exit 0 = all required ok (warnings allowed); exit 1 = any required failing.
+      Checks get injectable command runner, filesystem and HTTP client interfaces for tests.
+    depends_on: [0001-01]
+    touches: ["internal/doctor/**", "cmd/drydock/doctor*.go"]
+    acceptance: [AC-35]
+    verify: ["go test ./internal/doctor/..."]
+    risk: low
+    category: small-fix
+    role_hint: coder.default
+
+  - id: 0001-05
+    title: "Spike S1: Beads"
+    kind: spike
+    assignee: agent
+    milestone: M0
+    spike: S1
+    description: |
+      Time-box 1 day. Install the current `bd`; confirm the storage model (Dolt? embedded
+      single-writer?), sync model (refs/dolt/data? local-only option?), and the issue `metadata`
+      field. Prototype: create issues with Drydock fields in metadata, add dependencies, read
+      them back via `bd ready --json`. Compare Gas Town's merge queue and workers with C5/C8, and
+      record build vs adopt per component. Apply the S1 exit criterion and record the decision.
+    depends_on: []
+    touches: ["specs/0001-drydock-v1/spikes/S1-beads.md", "spikes/s1/**"]
+    acceptance: []
+    verify: ["test -s specs/0001-drydock-v1/spikes/S1-beads.md"]
+    risk: low
+    category: spike
+    role_hint: planner
+
+  - id: 0001-06
+    title: "Spike S2: Claude Code headless in a container"
+    kind: spike
+    assignee: agent
+    milestone: M0
+    spike: S2
+    description: |
+      In a throwaway devcontainer: pinned Claude Code install, `CLAUDE_CODE_OAUTH_TOKEN` from
+      `claude setup-token`, and the exact headless invocation (bare vs non-bare, permission mode,
+      --verbose, --max-turns), as a non-root user. Capture real `system/api_retry` event shapes
+      if a rate limit can be triggered safely; otherwise use the documented shapes and mark them
+      unverified. Find out whether a host-side proxy can add credentials while staying within
+      Anthropic's terms (C2.5), and record the answer with sources. List the endpoints needed for
+      the egress allowlist. Decide how repo `.claude/` and `.mcp.json` are handled. Try the
+      LiteLLM gateway mode with one local model.
+      Needs the owner for `setup-token` and the LiteLLM key.
+    depends_on: []
+    touches: ["specs/0001-drydock-v1/spikes/S2-claude-headless.md", "spikes/s2/**"]
+    acceptance: []
+    verify: ["test -s specs/0001-drydock-v1/spikes/S2-claude-headless.md"]
+    risk: low
+    category: spike
+    role_hint: planner
+
+  - id: 0001-07
+    title: "Spike S3: opencode + local model"
+    kind: spike
+    assignee: agent
+    milestone: M0
+    spike: S3
+    description: |
+      Against the home server model VM: configure opencode with an OpenAI-compatible provider,
+      and record the server flags needed for tool calls (llama.cpp --jinja / vLLM tool-call
+      parser / Ollama num_ctx). Run a fixed fixture task (e.g. "add a flag to a tiny Go CLI and
+      a test") 3 times per model on 2–3 models. Record pass rate, wall time and tokens. Document
+      how to parse its event stream for exit reason and tokens. Recommend: opencode in v1, or v2.
+    depends_on: []
+    touches: ["specs/0001-drydock-v1/spikes/S3-opencode.md", "spikes/s3/**"]
+    acceptance: []
+    verify: ["test -s specs/0001-drydock-v1/spikes/S3-opencode.md"]
+    risk: low
+    category: spike
+    role_hint: planner
+
+  - id: 0001-08
+    title: "Spike S4: sandbox topology"
+    kind: spike
+    assignee: agent
+    milestone: M0
+    spike: S4
+    description: |
+      On the Arch host: rootless Docker vs Podman (devcontainer CLI and compose compatibility).
+      Prototype the C2.3 topology: build on the default network, then attach to an `--internal`
+      task network that contains the egress proxy container (a stub, e.g. tinyproxy, is fine
+      here). Confirm no-DNS, raw-IP refusal, and proxy behaviour for `go mod download`,
+      `npm ci`, `pip install` and `cargo fetch`. Record the devcontainer CLI options used to
+      inject the network and the extra features.
+    depends_on: []
+    touches: ["specs/0001-drydock-v1/spikes/S4-sandbox.md", "spikes/s4/**"]
+    acceptance: []
+    verify: ["test -s specs/0001-drydock-v1/spikes/S4-sandbox.md"]
+    risk: low
+    category: spike
+    role_hint: planner
+
+  # ---------------------------------------------------------------- M1
+  - id: 0001-10
+    title: Check config schema and loader
+    kind: code
+    assignee: agent
+    milestone: M1
+    description: |
+      `internal/config`: types and a loader for per-repo `drydock.yaml`, covering only the fields
+      C1 needs now (`preset`, `checks[]` with name/fix/cmd/parser/tier/needs/timeout/affected),
+      plus caps (per_check 20, total 50, excerpt 20 lines/2 KB) with overrides. Presets merge
+      under repo overrides by check name. Validation errors carry file:line where possible.
+      Unknown keys are an error, so typos are caught. Expose `Load(repoRoot) (Config, error)`
+      and `ErrConfig` (mapped to exit 2).
+    depends_on: [0001-01]
+    touches: ["internal/config/**"]
+    acceptance: [AC-3]
+    verify: ["go test ./internal/config/..."]
+    risk: low
+    category: small-fix
+    role_hint: coder.default
+
+  - id: 0001-11
+    title: Normalized failure model and report writer
+    kind: code
+    assignee: agent
+    milestone: M1
+    description: |
+      `internal/check/report`: `Failure{Check, File, Line, Col, Rule, Message, Excerpt}`, dedupe
+      by (check, file, line, rule, message), caps per check and in total, plus the `truncated`
+      map. Excerpts are truncated to the configured lines/bytes, and paths are made relative to
+      the repo. Writers for `report.json` (schema versioned, `"version": 1`) and `report.md`
+      (grouped by check, file:line · rule · message). Pure functions; no I/O except the writers.
+    depends_on: [0001-01]
+    touches: ["internal/check/report/**"]
+    acceptance: [AC-3]
+    verify: ["go test ./internal/check/report/..."]
+    risk: low
+    category: small-fix
+    role_hint: coder.default
+
+  - id: 0001-12
+    title: Check runner (fix → cmd → parse, tiers, exit codes)
+    kind: code
+    assignee: agent
+    milestone: M1
+    description: |
+      `internal/check/runner` and `drydock check [--tier fast|all] [--out dir]`: run every `fix`
+      command first, then every `cmd` for the selected tier, with per-check timeouts; capture
+      stdout and stderr; dispatch to the parser by name (parser registry interface); collect
+      Failures; write the report. Exit 0 with one summary line (`ok: N checks, Xs`) on pass;
+      exit 1 + report on failure; exit 2 on config or tool-not-found errors. Commands run through
+      an injectable executor (tests use a fake). Runs on the local machine in M1; sandbox
+      execution arrives in M2.
+    depends_on: [0001-10, 0001-11]
+    touches: ["internal/check/runner/**", "cmd/drydock/check*.go"]
+    acceptance: [AC-2, AC-3]
+    verify: ["go test ./internal/check/runner/..."]
+    risk: low
+    category: small-fix
+    role_hint: coder.default
+
+  - id: 0001-13
+    title: Go parsers (go test -json, golangci-lint json, go vet text)
+    kind: code
+    assignee: agent
+    milestone: M1
+    description: |
+      `internal/check/parse/golang`: three parsers implementing the parser interface. For
+      `go test -json`: one failure per failing test, at the file:line of the first `_test.go`
+      frame in the output, with the excerpt taken from that test's output lines. For
+      golangci-lint: the `--out-format json` (or current equivalent) Issues array. For `go vet`:
+      the text `file:line:col: message` format. Golden-file tests use captured real output.
+    depends_on: [0001-11]
+    touches: ["internal/check/parse/golang/**", "internal/check/parse/registry.go"]
+    acceptance: [AC-1]
+    verify: ["go test ./internal/check/parse/golang/..."]
+    risk: low
+    category: small-fix
+    role_hint: coder.default
+
+  - id: 0001-14
+    title: JUnit XML and regex fallback parsers
+    kind: code
+    assignee: agent
+    milestone: M1
+    description: |
+      `internal/check/parse/junit` (testcase failures/errors → Failure, file/line from
+      attributes or the stack excerpt when present) and `internal/check/parse/regex` (a
+      configurable pattern with named groups file/line/col/rule/message; when nothing matches,
+      the whole output tail becomes a single Failure, so failures are never lost).
+    depends_on: [0001-11]
+    touches: ["internal/check/parse/junit/**", "internal/check/parse/regex/**"]
+    acceptance: [AC-1]
+    verify: ["go test ./internal/check/parse/junit/... ./internal/check/parse/regex/..."]
+    risk: low
+    category: small-fix
+    role_hint: coder.default
+
+  - id: 0001-15
+    title: Go preset + fixture repos + end-to-end tests
+    kind: code
+    assignee: agent
+    milestone: M1
+    description: |
+      Go preset (pinned gofmt/goimports fix, golangci-lint, go vet, go test -json as `fast`).
+      Fixtures under `testdata/fixtures/go/`: `clean`; `broken` (one lint error, one vet error,
+      one failing test, plus a gofmt-misformatted file); `many` (generates ≥200 failures); and
+      `badconfig`. E2E tests build the binary and assert: AC-1 (clean → exit 0 with one line;
+      broken → exit 1, and each injected failure is present at the correct file:line with
+      nothing from untouched files); AC-2 (the misformatted file is fixed and absent from the
+      report); AC-3 (`many` → 20 per check / 50 total and correct `truncated`; `badconfig` →
+      exit 2). Tagged `e2e`, needing the Go toolchain and golangci-lint.
+    depends_on: [0001-12, 0001-13, 0001-14]
+    touches: ["internal/check/preset/**", "testdata/fixtures/go/**", "e2e/check/**"]
+    acceptance: [AC-1, AC-2, AC-3]
+    verify: ["go test -tags e2e ./e2e/check/..."]
+    risk: low
+    category: small-fix
+    role_hint: coder.default
+
+  - id: 0001-16
+    title: Dogfood - Drydock's own drydock.yaml and CI on drydock check
+    kind: setup
+    assignee: agent
+    milestone: M1
+    description: |
+      Add `drydock.yaml` (preset go, plus the e2e check as `slow`). Switch `ci.yml` to build
+      drydock and run `drydock check --tier all`, uploading report.md as an artifact on failure.
+      `make check` calls `drydock check`. Both files are hard-protected, so this PR needs the
+      owner's review.
+    depends_on: [0001-03, 0001-15]
+    touches: ["drydock.yaml", ".github/workflows/**", "Makefile"]
+    acceptance: []
+    verify: ["go run ./cmd/drydock check --tier all"]
+    risk: high
+    category: setup
+    role_hint: coder.default
