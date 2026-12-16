@@ -1,0 +1,12 @@
+/bin/
+/dist/
+*.test
+*.out
+coverage.*
+
+# Never commit credentials
+.env
+.env.*
+*.pem
+*.key
+*.age
