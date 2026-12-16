@@ -1,0 +1,14 @@
+preset: none
+checks:
+  - name: lint
+    cmd: make lint
+    tier: medium
+  - cmd: make test
+    timeout: soon
+  - name: lint
+    needs: [gpu]
+    fix: make fix
+  - name: docs
+caps:
+  total: 0
+typo: true

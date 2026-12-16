@@ -1,0 +1,4 @@
+checks:
+  - name: lint
+    cmd: make lint
+    tier: medium

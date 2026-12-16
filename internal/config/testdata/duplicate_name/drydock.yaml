@@ -1,0 +1,7 @@
+checks:
+  - name: lint
+    cmd: make lint
+  - name: test
+    cmd: make test
+  - name: lint
+    cmd: golangci-lint run

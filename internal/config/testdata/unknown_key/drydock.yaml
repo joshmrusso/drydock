@@ -1,0 +1,9 @@
+chekcs:
+  - name: lint
+    cmd: make lint
+checks:
+  - name: lint
+    comand: make lint
+    cmd: make lint
+caps:
+  per_chek: 3
