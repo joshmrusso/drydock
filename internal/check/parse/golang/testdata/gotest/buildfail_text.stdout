@@ -1,0 +1,17 @@
+{"Time":"2026-12-17T03:13:14.797792962Z","Action":"start","Package":"example.com/fixture/badtest"}
+{"Time":"2026-12-17T03:13:14.797846493Z","Action":"output","Package":"example.com/fixture/badtest","Output":"FAIL\texample.com/fixture/badtest [build failed]\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.797846753Z","Action":"start","Package":"example.com/fixture/broken"}
+{"Time":"2026-12-17T03:13:14.797852173Z","Action":"fail","Package":"example.com/fixture/badtest","Elapsed":0}
+{"Time":"2026-12-17T03:13:14.797855339Z","Action":"output","Package":"example.com/fixture/broken","Output":"FAIL\texample.com/fixture/broken [build failed]\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.797859187Z","Action":"fail","Package":"example.com/fixture/broken","Elapsed":0}
+{"Time":"2026-12-17T03:13:14.839703043Z","Action":"start","Package":"example.com/fixture/good"}
+{"Time":"2026-12-17T03:13:14.839760792Z","Action":"start","Package":"example.com/fixture/user"}
+{"Time":"2026-12-17T03:13:14.8397704Z","Action":"output","Package":"example.com/fixture/user","Output":"FAIL\texample.com/fixture/user [build failed]\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.839774988Z","Action":"fail","Package":"example.com/fixture/user","Elapsed":0}
+{"Time":"2026-12-17T03:13:14.840304992Z","Action":"run","Package":"example.com/fixture/good","Test":"TestOK"}
+{"Time":"2026-12-17T03:13:14.840322665Z","Action":"output","Package":"example.com/fixture/good","Test":"TestOK","Output":"=== RUN   TestOK\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.840326342Z","Action":"output","Package":"example.com/fixture/good","Test":"TestOK","Output":"--- PASS: TestOK (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.840328085Z","Action":"pass","Package":"example.com/fixture/good","Test":"TestOK","Elapsed":0}
+{"Time":"2026-12-17T03:13:14.840329538Z","Action":"output","Package":"example.com/fixture/good","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.840397836Z","Action":"output","Package":"example.com/fixture/good","Output":"ok  \texample.com/fixture/good\t0.001s\n"}
+{"Time":"2026-12-17T03:13:14.840409288Z","Action":"pass","Package":"example.com/fixture/good","Elapsed":0.001}

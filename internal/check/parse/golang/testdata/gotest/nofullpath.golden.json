@@ -1,0 +1,10 @@
+[
+  {
+    "check": "",
+    "file": "pkg/calc/calc_test.go",
+    "line": 6,
+    "rule": "test",
+    "message": "TestAdd failed: Add(1, 2) = 4, want 3",
+    "excerpt": "    calc_test.go:6: Add(1, 2) = 4, want 3"
+  }
+]

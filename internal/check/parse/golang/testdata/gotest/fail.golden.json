@@ -1,0 +1,10 @@
+[
+  {
+    "check": "",
+    "file": "/repo/calc/calc_test.go",
+    "line": 8,
+    "rule": "test",
+    "message": "TestAdd failed: Add(1, 2) = -1, want 3",
+    "excerpt": "    calc/calc_test.go:6: adding 1 and 2\n    calc/calc_test.go:8: Add(1, 2) = -1, want 3"
+  }
+]

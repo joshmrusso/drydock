@@ -1,0 +1,47 @@
+[
+  {
+    "check": "",
+    "file": "broken/broken.go",
+    "line": 3,
+    "col": 23,
+    "rule": "vet",
+    "message": "cannot use \"x\" (untyped string constant) as int value in return statement",
+    "excerpt": "vet: broken/broken.go:3:23: cannot use \"x\" (untyped string constant) as int value in return statement"
+  },
+  {
+    "check": "",
+    "file": "tags/tags.go",
+    "line": 4,
+    "col": 2,
+    "rule": "vet",
+    "message": "struct field tag `json:a` not compatible with reflect.StructTag.Get: bad syntax for struct tag value",
+    "excerpt": "tags/tags.go:4:2: struct field tag `json:a` not compatible with reflect.StructTag.Get: bad syntax for struct tag value"
+  },
+  {
+    "check": "",
+    "file": "locks/locks.go",
+    "line": 7,
+    "col": 13,
+    "rule": "vet",
+    "message": "Copy passes lock by value: example.com/fixture/locks.T contains sync.Mutex",
+    "excerpt": "locks/locks.go:7:13: Copy passes lock by value: example.com/fixture/locks.T contains sync.Mutex"
+  },
+  {
+    "check": "",
+    "file": "locks/locks.go",
+    "line": 7,
+    "col": 27,
+    "rule": "vet",
+    "message": "return copies lock value: example.com/fixture/locks.T contains sync.Mutex",
+    "excerpt": "locks/locks.go:7:27: return copies lock value: example.com/fixture/locks.T contains sync.Mutex"
+  },
+  {
+    "check": "",
+    "file": "printer/printer.go",
+    "line": 6,
+    "col": 14,
+    "rule": "vet",
+    "message": "fmt.Printf format %d has arg s of wrong type string",
+    "excerpt": "printer/printer.go:6:14: fmt.Printf format %d has arg s of wrong type string"
+  }
+]

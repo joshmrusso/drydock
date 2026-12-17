@@ -1,0 +1,37 @@
+{"Time":"2026-12-17T03:13:14.905569532Z","Action":"start","Package":"example.com/fixture/boom"}
+{"Time":"2026-12-17T03:13:14.905690028Z","Action":"start","Package":"example.com/fixture/initp"}
+{"Time":"2026-12-17T03:13:14.90582963Z","Action":"start","Package":"example.com/fixture/mainp"}
+{"Time":"2026-12-17T03:13:14.906391804Z","Action":"run","Package":"example.com/fixture/boom","Test":"TestDiv"}
+{"Time":"2026-12-17T03:13:14.906413014Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"=== RUN   TestDiv\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.906426149Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"    /repo/boom/boom_test.go:6: dividing\n"}
+{"Time":"2026-12-17T03:13:14.906412733Z","Action":"output","Package":"example.com/fixture/mainp","Output":"setup: database unavailable\n"}
+{"Time":"2026-12-17T03:13:14.906430246Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"--- FAIL: TestDiv (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.906457357Z","Action":"output","Package":"example.com/fixture/mainp","Output":"FAIL\texample.com/fixture/mainp\t0.001s\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.906465242Z","Action":"fail","Package":"example.com/fixture/mainp","Elapsed":0.001}
+{"Time":"2026-12-17T03:13:14.908522659Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"panic: runtime error: integer divide by zero [recovered, repanicked]\n"}
+{"Time":"2026-12-17T03:13:14.908525445Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"\n"}
+{"Time":"2026-12-17T03:13:14.908527128Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"goroutine 7 [running]:\n"}
+{"Time":"2026-12-17T03:13:14.908523902Z","Action":"output","Package":"example.com/fixture/initp","Output":"panic: assignment to entry in nil map\n"}
+{"Time":"2026-12-17T03:13:14.908529833Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"testing.tRunner.func1.2({0x6ba400, 0x6f1f30})\n"}
+{"Time":"2026-12-17T03:13:14.908531175Z","Action":"output","Package":"example.com/fixture/initp","Output":"\n"}
+{"Time":"2026-12-17T03:13:14.908531556Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"\t/goroot/src/testing/testing.go:2125 +0x232\n"}
+{"Time":"2026-12-17T03:13:14.908532388Z","Action":"output","Package":"example.com/fixture/initp","Output":"goroutine 1 [running]:\n"}
+{"Time":"2026-12-17T03:13:14.908533139Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"testing.tRunner.func1()\n"}
+{"Time":"2026-12-17T03:13:14.908534181Z","Action":"output","Package":"example.com/fixture/initp","Output":"example.com/fixture/initp.init.0()\n"}
+{"Time":"2026-12-17T03:13:14.908534872Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"\t/goroot/src/testing/testing.go:2128 +0x329\n"}
+{"Time":"2026-12-17T03:13:14.908535604Z","Action":"output","Package":"example.com/fixture/initp","Output":"\t/repo/initp/initp_test.go:7 +0x2d\n"}
+{"Time":"2026-12-17T03:13:14.908537016Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"panic({0x6ba400?, 0x6f1f30?})\n"}
+{"Time":"2026-12-17T03:13:14.908539772Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"\t/goroot/src/runtime/panic.go:859 +0x125\n"}
+{"Time":"2026-12-17T03:13:14.908541966Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"example.com/fixture/boom.Div(...)\n"}
+{"Time":"2026-12-17T03:13:14.908543789Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"\t/repo/boom/boom.go:4\n"}
+{"Time":"2026-12-17T03:13:14.908545322Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"example.com/fixture/boom.TestDiv(0x24c3e34d8248?)\n"}
+{"Time":"2026-12-17T03:13:14.908547777Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"\t/repo/boom/boom_test.go:7 +0x3f\n"}
+{"Time":"2026-12-17T03:13:14.908549249Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"testing.tRunner(0x24c3e34d8248, 0x6d7f10)\n"}
+{"Time":"2026-12-17T03:13:14.908551443Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"\t/goroot/src/testing/testing.go:2195 +0xea\n"}
+{"Time":"2026-12-17T03:13:14.908552836Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"created by testing.(*T).Run in goroutine 1\n"}
+{"Time":"2026-12-17T03:13:14.908555451Z","Action":"output","Package":"example.com/fixture/boom","Test":"TestDiv","Output":"\t/goroot/src/testing/testing.go:2260 +0x4d4\n"}
+{"Time":"2026-12-17T03:13:14.908612808Z","Action":"fail","Package":"example.com/fixture/boom","Test":"TestDiv","Elapsed":0}
+{"Time":"2026-12-17T03:13:14.908612097Z","Action":"output","Package":"example.com/fixture/initp","Output":"FAIL\texample.com/fixture/initp\t0.003s\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.908617628Z","Action":"output","Package":"example.com/fixture/boom","Output":"FAIL\texample.com/fixture/boom\t0.003s\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.908621906Z","Action":"fail","Package":"example.com/fixture/boom","Elapsed":0.003}
+{"Time":"2026-12-17T03:13:14.908621595Z","Action":"fail","Package":"example.com/fixture/initp","Elapsed":0.003}

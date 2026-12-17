@@ -1,0 +1,24 @@
+[
+  {
+    "check": "",
+    "rule": "test",
+    "message": "example.com/fixture/mainp failed",
+    "excerpt": "setup: database unavailable"
+  },
+  {
+    "check": "",
+    "file": "/repo/boom/boom_test.go",
+    "line": 7,
+    "rule": "test",
+    "message": "TestDiv failed: panic: runtime error: integer divide by zero [recovered, repanicked]",
+    "excerpt": "    boom/boom_test.go:6: dividing\npanic: runtime error: integer divide by zero [recovered, repanicked]\ngoroutine 7 [running]:\ntesting.tRunner.func1.2({0x6ba400, 0x6f1f30})\n\t/goroot/src/testing/testing.go:2125 +0x232\ntesting.tRunner.func1()\n\t/goroot/src/testing/testing.go:2128 +0x329\npanic({0x6ba400?, 0x6f1f30?})\n\t/goroot/src/runtime/panic.go:859 +0x125\nexample.com/fixture/boom.Div(...)\n\tboom/boom.go:4\nexample.com/fixture/boom.TestDiv(0x24c3e34d8248?)\n\tboom/boom_test.go:7 +0x3f\ntesting.tRunner(0x24c3e34d8248, 0x6d7f10)\n\t/goroot/src/testing/testing.go:2195 +0xea\ncreated by testing.(*T).Run in goroutine 1\n\t/goroot/src/testing/testing.go:2260 +0x4d4"
+  },
+  {
+    "check": "",
+    "file": "/repo/initp/initp_test.go",
+    "line": 7,
+    "rule": "test",
+    "message": "example.com/fixture/initp failed: panic: assignment to entry in nil map",
+    "excerpt": "panic: assignment to entry in nil map\ngoroutine 1 [running]:\nexample.com/fixture/initp.init.0()\n\tinitp/initp_test.go:7 +0x2d"
+  }
+]

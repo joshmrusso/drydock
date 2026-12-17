@@ -1,0 +1,9 @@
+{"Time":"2026-12-17T03:13:14.971858844Z","Action":"start","Package":"github.com/acme/fixture/pkg/calc"}
+{"Time":"2026-12-17T03:13:14.972490258Z","Action":"run","Package":"github.com/acme/fixture/pkg/calc","Test":"TestAdd"}
+{"Time":"2026-12-17T03:13:14.972510947Z","Action":"output","Package":"github.com/acme/fixture/pkg/calc","Test":"TestAdd","Output":"=== RUN   TestAdd\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.972519353Z","Action":"output","Package":"github.com/acme/fixture/pkg/calc","Test":"TestAdd","Output":"    calc_test.go:6: Add(1, 2) = 4, want 3\n","OutputType":"error"}
+{"Time":"2026-12-17T03:13:14.972523831Z","Action":"output","Package":"github.com/acme/fixture/pkg/calc","Test":"TestAdd","Output":"--- FAIL: TestAdd (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.972525384Z","Action":"fail","Package":"github.com/acme/fixture/pkg/calc","Test":"TestAdd","Elapsed":0}
+{"Time":"2026-12-17T03:13:14.97252857Z","Action":"output","Package":"github.com/acme/fixture/pkg/calc","Output":"FAIL\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.97258741Z","Action":"output","Package":"github.com/acme/fixture/pkg/calc","Output":"FAIL\tgithub.com/acme/fixture/pkg/calc\t0.001s\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.97259809Z","Action":"fail","Package":"github.com/acme/fixture/pkg/calc","Elapsed":0.001}
