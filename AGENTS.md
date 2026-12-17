@@ -4,7 +4,8 @@ These are instructions for coding agents working in this repo. The design is in
 `specs/0001-drydock-v1/spec.md`, and your task is in `specs/*/tasks.yaml`.
 
 ## Before you finish
-- Run `make check` and fix anything it reports. Don't finish with failing checks.
+- Run `make check` (Drydock's own `drydock check --tier all`) and fix anything it reports. Don't
+  finish with failing checks. While iterating, `make check-fast` skips the slow e2e tier.
 - Change only files matched by your task's `touches` globs. If the task really needs a file outside
   them, stop and say so instead of editing it.
 - Add or update tests for every behavior you change. Each `code` task lists its acceptance criteria
