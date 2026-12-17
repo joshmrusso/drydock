@@ -1,0 +1,42 @@
+[
+  {
+    "check": "",
+    "file": "/repo/table/table_test.go",
+    "line": 9,
+    "rule": "test",
+    "message": "TestTable/bad failed: case bad failed",
+    "excerpt": "    table/table_test.go:9: case bad failed"
+  },
+  {
+    "check": "",
+    "file": "/repo/table/table_test.go",
+    "line": 9,
+    "rule": "test",
+    "message": "TestTable/worse failed: case worse failed",
+    "excerpt": "    table/table_test.go:9: case worse failed"
+  },
+  {
+    "check": "",
+    "file": "/repo/table/table_test.go",
+    "line": 18,
+    "rule": "test",
+    "message": "TestNested/outer/inner failed: deep failure",
+    "excerpt": "    table/table_test.go:18: deep failure"
+  },
+  {
+    "check": "",
+    "file": "/repo/table/table_test.go",
+    "line": 24,
+    "rule": "test",
+    "message": "TestParentToo/child failed: child failure",
+    "excerpt": "    table/table_test.go:24: child failure"
+  },
+  {
+    "check": "",
+    "file": "/repo/table/table_test.go",
+    "line": 25,
+    "rule": "test",
+    "message": "TestParentToo failed: parent failure after subtests",
+    "excerpt": "    table/table_test.go:25: parent failure after subtests"
+  }
+]

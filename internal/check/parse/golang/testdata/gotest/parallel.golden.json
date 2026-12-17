@@ -1,0 +1,18 @@
+[
+  {
+    "check": "",
+    "file": "/repo/par/par_test.go",
+    "line": 12,
+    "rule": "test",
+    "message": "TestSlow failed: slow broke",
+    "excerpt": "    par/par_test.go:10: slow start\n    par/par_test.go:12: slow broke\n    par/par_test.go:13: slow end"
+  },
+  {
+    "check": "",
+    "file": "/repo/par/par_test.go",
+    "line": 20,
+    "rule": "test",
+    "message": "TestQuick failed: quick broke",
+    "excerpt": "    par/par_test.go:18: quick start\n    par/par_test.go:20: quick broke\n    par/par_test.go:22: quick end"
+  }
+]

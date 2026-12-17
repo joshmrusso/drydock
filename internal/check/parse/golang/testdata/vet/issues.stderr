@@ -1,0 +1,6 @@
+# example.com/fixture/broken
+vet: broken/broken.go:3:23: cannot use "x" (untyped string constant) as int value in return statement
+tags/tags.go:4:2: struct field tag `json:a` not compatible with reflect.StructTag.Get: bad syntax for struct tag value
+locks/locks.go:7:13: Copy passes lock by value: example.com/fixture/locks.T contains sync.Mutex
+locks/locks.go:7:27: return copies lock value: example.com/fixture/locks.T contains sync.Mutex
+printer/printer.go:6:14: fmt.Printf format %d has arg s of wrong type string

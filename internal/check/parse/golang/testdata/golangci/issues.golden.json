@@ -1,0 +1,74 @@
+[
+  {
+    "check": "",
+    "file": "store/store.go",
+    "line": 13,
+    "col": 11,
+    "rule": "errcheck",
+    "message": "Error return value of `os.Remove` is not checked",
+    "excerpt": "\tos.Remove(name)"
+  },
+  {
+    "check": "",
+    "file": "store/store.go",
+    "line": 18,
+    "col": 6,
+    "rule": "gosec/G306",
+    "message": "G306: Expect WriteFile permissions to be 0600 or less",
+    "excerpt": "\t_ = os.WriteFile(name, nil, 0o666)"
+  },
+  {
+    "check": "",
+    "file": "store/store.go",
+    "line": 15,
+    "col": 14,
+    "rule": "govet/printf",
+    "message": "printf: fmt.Printf format %d has arg name of wrong type string",
+    "excerpt": "\tfmt.Printf(\"%d\\n\", name)"
+  },
+  {
+    "check": "",
+    "file": "store/store.go",
+    "line": 21,
+    "col": 4,
+    "rule": "misspell",
+    "message": "`Recieve` is a misspelling of `Receive`",
+    "excerpt": "// Recieve is misspelled."
+  },
+  {
+    "check": "",
+    "file": "store/store.go",
+    "line": 22,
+    "col": 6,
+    "rule": "misspell",
+    "message": "`Recieve` is a misspelling of `Receive`",
+    "excerpt": "func Recieve() {}"
+  },
+  {
+    "check": "",
+    "file": "store/store.go",
+    "line": 14,
+    "col": 8,
+    "rule": "revive/var-declaration",
+    "message": "var-declaration: should omit type int from declaration of var n; it will be inferred from the right-hand side",
+    "excerpt": "\tvar n int = 3"
+  },
+  {
+    "check": "",
+    "file": "store/store.go",
+    "line": 24,
+    "col": 1,
+    "rule": "revive/exported",
+    "message": "exported: exported function Exported should have comment or be unexported",
+    "excerpt": "func Exported() {}"
+  },
+  {
+    "check": "",
+    "file": "store/store.go",
+    "line": 9,
+    "col": 6,
+    "rule": "unused",
+    "message": "func unused is unused",
+    "excerpt": "func unused() {}"
+  }
+]

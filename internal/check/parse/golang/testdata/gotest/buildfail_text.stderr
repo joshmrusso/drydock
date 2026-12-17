@@ -1,0 +1,4 @@
+# example.com/fixture/broken
+broken/broken.go:3:23: cannot use "x" (untyped string constant) as int value in return statement
+# example.com/fixture/badtest [example.com/fixture/badtest.test]
+badtest/badtest_test.go:5:28: undefined: undefined

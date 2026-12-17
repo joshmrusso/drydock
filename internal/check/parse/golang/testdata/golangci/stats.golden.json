@@ -1,0 +1,11 @@
+[
+  {
+    "check": "",
+    "file": "a/a.go",
+    "line": 6,
+    "col": 21,
+    "rule": "errcheck",
+    "message": "Error return value of `os.Remove` is not checked",
+    "excerpt": "func F() { os.Remove(\"x\") }"
+  }
+]

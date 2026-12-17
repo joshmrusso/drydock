@@ -1,0 +1,23 @@
+{"ImportPath":"example.com/fixture/broken","Action":"build-output","Output":"# example.com/fixture/broken\n"}
+{"ImportPath":"example.com/fixture/broken","Action":"build-output","Output":"broken/broken.go:3:23: cannot use \"x\" (untyped string constant) as int value in return statement\n"}
+{"ImportPath":"example.com/fixture/broken","Action":"build-fail"}
+{"ImportPath":"example.com/fixture/badtest [example.com/fixture/badtest.test]","Action":"build-output","Output":"# example.com/fixture/badtest [example.com/fixture/badtest.test]\n"}
+{"ImportPath":"example.com/fixture/badtest [example.com/fixture/badtest.test]","Action":"build-output","Output":"badtest/badtest_test.go:5:28: undefined: undefined\n"}
+{"ImportPath":"example.com/fixture/badtest [example.com/fixture/badtest.test]","Action":"build-fail"}
+{"Time":"2026-12-17T03:13:14.733351255Z","Action":"start","Package":"example.com/fixture/badtest"}
+{"Time":"2026-12-17T03:13:14.733391741Z","Action":"output","Package":"example.com/fixture/badtest","Output":"FAIL\texample.com/fixture/badtest [build failed]\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.733399465Z","Action":"fail","Package":"example.com/fixture/badtest","Elapsed":0,"FailedBuild":"example.com/fixture/badtest [example.com/fixture/badtest.test]"}
+{"Time":"2026-12-17T03:13:14.733409214Z","Action":"start","Package":"example.com/fixture/broken"}
+{"Time":"2026-12-17T03:13:14.733413201Z","Action":"output","Package":"example.com/fixture/broken","Output":"FAIL\texample.com/fixture/broken [build failed]\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.733415946Z","Action":"fail","Package":"example.com/fixture/broken","Elapsed":0,"FailedBuild":"example.com/fixture/broken"}
+{"Time":"2026-12-17T03:13:14.776701446Z","Action":"start","Package":"example.com/fixture/good"}
+{"Time":"2026-12-17T03:13:14.776761108Z","Action":"start","Package":"example.com/fixture/user"}
+{"Time":"2026-12-17T03:13:14.776771628Z","Action":"output","Package":"example.com/fixture/user","Output":"FAIL\texample.com/fixture/user [build failed]\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.776777088Z","Action":"fail","Package":"example.com/fixture/user","Elapsed":0,"FailedBuild":"example.com/fixture/broken"}
+{"Time":"2026-12-17T03:13:14.777259653Z","Action":"run","Package":"example.com/fixture/good","Test":"TestOK"}
+{"Time":"2026-12-17T03:13:14.777278338Z","Action":"output","Package":"example.com/fixture/good","Test":"TestOK","Output":"=== RUN   TestOK\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.777284379Z","Action":"output","Package":"example.com/fixture/good","Test":"TestOK","Output":"--- PASS: TestOK (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.777286703Z","Action":"pass","Package":"example.com/fixture/good","Test":"TestOK","Elapsed":0}
+{"Time":"2026-12-17T03:13:14.777288727Z","Action":"output","Package":"example.com/fixture/good","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-12-17T03:13:14.777362586Z","Action":"output","Package":"example.com/fixture/good","Output":"ok  \texample.com/fixture/good\t0.001s\n"}
+{"Time":"2026-12-17T03:13:14.777368767Z","Action":"pass","Package":"example.com/fixture/good","Elapsed":0.001}
