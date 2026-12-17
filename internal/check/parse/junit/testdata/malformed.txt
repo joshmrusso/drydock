@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="1" failures="1">
+  <testsuite name="broken">
+    <testcase classname="a.b" name="c">
+      <failure message="boom">stack
+    </testcase>
+  </testsuite>

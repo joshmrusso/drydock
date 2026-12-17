@@ -1,0 +1,18 @@
+[
+  {
+    "check": "",
+    "file": "tests/test_math.py",
+    "line": 8,
+    "rule": "test",
+    "message": "tests.test_math.test_add: assert 3 == 4",
+    "excerpt": "def test_add():\n\u003e       assert add(1, 2) == 4\nE       assert 3 == 4\nE        +  where 3 = add(1, 2)\n\ntests/test_math.py:10: AssertionError"
+  },
+  {
+    "check": "",
+    "file": "tests/conftest.py",
+    "line": 7,
+    "rule": "error",
+    "message": "tests.test_math.test_divide: failed on setup with \"FileNotFoundError: [Errno 2] No such file or directory: 'fixtures/data.csv'\"",
+    "excerpt": "@pytest.fixture\n    def data():\n\u003e       return open(\"fixtures/data.csv\").read()\nE       FileNotFoundError: [Errno 2] No such file or directory: 'fixtures/data.csv'\n\ntests/conftest.py:7: FileNotFoundError"
+  }
+]

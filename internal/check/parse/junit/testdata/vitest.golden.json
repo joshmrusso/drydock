@@ -1,0 +1,11 @@
+[
+  {
+    "check": "",
+    "file": "src/math.test.ts",
+    "line": 6,
+    "col": 23,
+    "rule": "test",
+    "message": "src/math.test.ts.math \u003e adds numbers: expected 3 to be 4 // Object.is equality",
+    "excerpt": "AssertionError: expected 3 to be 4 // Object.is equality\n\n- Expected\n+ Received\n\n- 4\n+ 3\n\n ❯ src/math.test.ts:6:23"
+  }
+]

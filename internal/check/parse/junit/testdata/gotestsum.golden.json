@@ -1,0 +1,18 @@
+[
+  {
+    "check": "",
+    "file": "calc_test.go",
+    "line": 27,
+    "rule": "test",
+    "message": "github.com/acme/widget/internal/calc.TestDiv/by_zero: Failed",
+    "excerpt": "=== RUN   TestDiv/by_zero\n    calc_test.go:27: Div(1, 0) error = \u003cnil\u003e, want ErrDivZero\n--- FAIL: TestDiv/by_zero (0.00s)"
+  },
+  {
+    "check": "",
+    "file": "/home/dev/widget/internal/store/store_test.go",
+    "line": 18,
+    "rule": "test",
+    "message": "github.com/acme/widget/internal/store.TestMain: Failed",
+    "excerpt": "panic: open testdata/seed.sql: no such file or directory\n\ngoroutine 1 [running]:\ngithub.com/acme/widget/internal/store.TestMain(0xc0000b2000)\n\t/home/dev/widget/internal/store/store_test.go:18 +0x1a5"
+  }
+]
