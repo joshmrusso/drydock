@@ -1,0 +1,35 @@
+
+Running 2 tests using 1 worker
+  1) [chromium] › tests/home.spec.ts:3:5 › home page › has title
+
+<testsuites id="" name="" tests="2" failures="1" skipped="0" errors="0" time="6.231">
+<testsuite name="home.spec.ts" timestamp="2026-12-17T10:00:00.000Z" hostname="chromium" tests="2" failures="1" skipped="0" time="5.9" errors="0">
+<testcase name="home page › has title" classname="home.spec.ts" time="5.1">
+<failure message="home.spec.ts:3:5 has title" type="FAILURE">
+<![CDATA[  [chromium] › tests/home.spec.ts:3:5 › home page › has title ──────────────────────────────
+
+    Error: Timed out 5000ms waiting for expect(page).toHaveTitle(expected)
+
+    Expected pattern: /Drydock/
+    Received string:  "Example Domain"
+
+       5 |   await page.goto('https://example.com/');
+    >  6 |   await expect(page).toHaveTitle(/Drydock/);
+         |                      ^
+       7 | });
+
+        at /home/dev/proj/tests/home.spec.ts:6:22
+]]>
+</failure>
+<system-out>
+<![CDATA[[[ATTACHMENT|test-results/home-has-title-chromium/trace.zip]]
+]]>
+</system-out>
+</testcase>
+<testcase name="home page › has link" classname="home.spec.ts" time="0.8">
+</testcase>
+</testsuite>
+</testsuites>
+  1 failed
+    [chromium] › tests/home.spec.ts:3:5 › home page › has title
+  1 passed (6.4s)

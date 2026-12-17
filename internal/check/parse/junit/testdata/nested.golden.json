@@ -1,0 +1,10 @@
+[
+  {
+    "check": "",
+    "file": "Foo.java",
+    "line": 42,
+    "rule": "error",
+    "message": "com.acme.FooTest.testBar: java.lang.NullPointerException",
+    "excerpt": "java.lang.NullPointerException\n\tat com.acme.Foo.bar(Foo.java:42)\n\tat com.acme.FooTest.testBar(FooTest.java:17)"
+  }
+]

@@ -1,0 +1,11 @@
+[
+  {
+    "check": "",
+    "file": "tests/home.spec.ts",
+    "line": 3,
+    "col": 5,
+    "rule": "test",
+    "message": "home.spec.ts.home page › has title: home.spec.ts:3:5 has title",
+    "excerpt": "  [chromium] › tests/home.spec.ts:3:5 › home page › has title ──────────────────────────────\n\n    Error: Timed out 5000ms waiting for expect(page).toHaveTitle(expected)\n\n    Expected pattern: /Drydock/\n    Received string:  \"Example Domain\"\n\n       5 |   await page.goto('https://example.com/');\n    \u003e  6 |   await expect(page).toHaveTitle(/Drydock/);\n         |                      ^\n       7 | });\n\n        at /home/dev/proj/tests/home.spec.ts:6:22"
+  }
+]

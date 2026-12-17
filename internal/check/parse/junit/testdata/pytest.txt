@@ -1,0 +1,19 @@
+============================= test session starts ==============================
+collected 4 items
+
+tests/test_math.py .F.E                                                  [100%]
+- generated xml file: /home/dev/proj/.junit.xml -
+=========================== short test summary info ============================
+FAILED tests/test_math.py::test_add - assert 3 == 4
+ERROR tests/test_math.py::test_divide - FileNotFoundError: [Errno 2] No such file or directory: 'fixtures/data.csv'
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="1" failures="1" skipped="1" tests="4" time="0.051" timestamp="2026-12-17T10:00:00.000000" hostname="dev"><testcase classname="tests.test_math" name="test_sub" file="tests/test_math.py" line="4" time="0.001" /><testcase classname="tests.test_math" name="test_add" file="tests/test_math.py" line="8" time="0.001"><failure message="assert 3 == 4&#10; +  where 3 = add(1, 2)">def test_add():
+&gt;       assert add(1, 2) == 4
+E       assert 3 == 4
+E        +  where 3 = add(1, 2)
+
+tests/test_math.py:10: AssertionError</failure></testcase><testcase classname="tests.test_math" name="test_skip" file="tests/test_math.py" line="12" time="0.000"><skipped type="pytest.skip" message="not on linux">tests/test_math.py:13: not on linux</skipped></testcase><testcase classname="tests.test_math" name="test_divide" time="0.002"><error message="failed on setup with &quot;FileNotFoundError: [Errno 2] No such file or directory: 'fixtures/data.csv'&quot;">@pytest.fixture
+    def data():
+&gt;       return open("fixtures/data.csv").read()
+E       FileNotFoundError: [Errno 2] No such file or directory: 'fixtures/data.csv'
+
+tests/conftest.py:7: FileNotFoundError</error></testcase></testsuite></testsuites>

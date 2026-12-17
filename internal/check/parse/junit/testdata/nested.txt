@@ -1,0 +1,11 @@
+<testsuite name="root" tests="2" failures="0" errors="1">
+  <testsuite name="inner">
+    <testcase classname="com.acme.FooTest" name="testBar" time="0.01">
+      <error message="java.lang.NullPointerException" type="java.lang.NullPointerException">java.lang.NullPointerException
+	at com.acme.Foo.bar(Foo.java:42)
+	at com.acme.FooTest.testBar(FooTest.java:17)
+</error>
+    </testcase>
+  </testsuite>
+  <testcase classname="com.acme.BazTest" name="testQux" time="0.01"/>
+</testsuite>
