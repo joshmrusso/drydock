@@ -1,0 +1,31 @@
+# Hard-protected paths (spec C9.4): changes need the owner's code review, enforced by the
+# `main-protection` ruleset ("Require review from Code Owners"). HARD-PROTECTED itself.
+# Keep in sync with C9.4 and AGENTS.md.
+
+/drydock.yaml               @joshmrusso
+/.github/                   @joshmrusso
+/.devcontainer/             @joshmrusso
+/AGENTS.md                  @joshmrusso
+/CLAUDE.md                  @joshmrusso
+/.claude/                   @joshmrusso
+/.mcp.json                  @joshmrusso
+/.drydock/                  @joshmrusso
+/.gitleaks.toml             @joshmrusso
+/scripts/git-hooks/         @joshmrusso
+/config/                    @joshmrusso
+/prompts/                   @joshmrusso
+
+# Drydock's own safety-critical packages
+/internal/policy/           @joshmrusso
+/internal/egress/           @joshmrusso
+/internal/sandbox/          @joshmrusso
+/internal/auth/             @joshmrusso
+/internal/github/           @joshmrusso
+/internal/telegram/         @joshmrusso
+/internal/slipway/          @joshmrusso
+
+# Package-manager registry/source settings
+.npmrc                      @joshmrusso
+pip.conf                    @joshmrusso
+/.cargo/                    @joshmrusso
+go.work                     @joshmrusso

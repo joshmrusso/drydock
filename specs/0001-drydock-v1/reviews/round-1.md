@@ -86,3 +86,6 @@ There were four lenses, run as parallel agents. Testability and scope ran on Son
   to v2. In v1 the pinned policy engine enforces everything, and this is recorded under Risks as an
   accepted risk. This weakens the fixes for SE7 and F6 until v2.
 - Task `kind`/`assignee` fields were added to C4, so spikes and owner setup steps can be tracked.
+- 2026-12-17: the repo was made **public**, which reverses the first amendment. C9.3 enforcement is
+  back in v1 (ruleset `main-protection`, `.github/CODEOWNERS`), so the SE7 and F6 fixes apply in
+  full again. GitHub secret scanning and push protection are enabled.
