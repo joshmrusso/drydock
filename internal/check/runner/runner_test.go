@@ -20,6 +20,7 @@ import (
 type response struct {
 	stdout, stderr string
 	code           int
+	truncated      bool
 	err            error
 }
 
@@ -30,10 +31,10 @@ type fakeExec struct {
 	calls []string
 }
 
-func (f *fakeExec) Run(_ context.Context, _, command string, _ time.Duration) ([]byte, []byte, int, error) {
+func (f *fakeExec) Run(_ context.Context, _, command string, _ time.Duration) (Output, error) {
 	f.calls = append(f.calls, command)
 	r := f.resp[command]
-	return []byte(r.stdout), []byte(r.stderr), r.code, r.err
+	return Output{Stdout: []byte(r.stdout), Stderr: []byte(r.stderr), ExitCode: r.code, Truncated: r.truncated}, r.err
 }
 
 // fakeParser returns fixed failures or an error, and records its input.
@@ -408,23 +409,39 @@ func TestRunGenericExcerptKeepsTail(t *testing.T) {
 	}
 }
 
+func TestRunTruncatedOutputMarksExcerpt(t *testing.T) {
+	root := writeConfig(t, "checks:\n  - {name: t, cmd: cmd-t}\n")
+	ex := &fakeExec{resp: map[string]response{"cmd-t": {stderr: "last words", code: 1, truncated: true}}}
+	res, err := Run(context.Background(), Options{RepoRoot: root, Tier: TierAll, Executor: ex, Parsers: lookupFrom(nil)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := omittedMarker + "\nlast words"
+	if got := res.Report.Failures[0].Excerpt; got != want {
+		t.Errorf("excerpt = %q, want %q", got, want)
+	}
+}
+
 func TestTailText(t *testing.T) {
 	tests := []struct {
-		name  string
-		in    string
-		lines int
-		bytes int
-		want  string
+		name    string
+		in      string
+		lines   int
+		bytes   int
+		dropped bool
+		want    string
 	}{
 		{name: "fits", in: "a\nb", lines: 2, bytes: 100, want: "a\nb"},
 		{name: "no limits", in: "a\nb\nc", want: "a\nb\nc"},
 		{name: "line cap keeps the end", in: "a\nb\nc\nd", lines: 3, want: omittedMarker + "\nc\nd"},
 		{name: "byte cap keeps the end", in: strings.Repeat("x", 50) + "END", bytes: 40, want: omittedMarker + "\n" + "xxxxxxxxEND"},
+		{name: "dropped output is marked even when it fits", in: "x\ny", lines: 5, dropped: true, want: omittedMarker + "\nx\ny"},
+		{name: "dropped output leaves room for the marker line", in: "a\nb\nc", lines: 3, dropped: true, want: omittedMarker + "\nb\nc"},
 		{name: "byte cap does not split runes", in: strings.Repeat("é", 20), bytes: len(omittedMarker) + 1 + 3, want: omittedMarker + "\né"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := tailText(tt.in, tt.lines, tt.bytes)
+			got := tailText(tt.in, tt.lines, tt.bytes, tt.dropped)
 			if got != tt.want {
 				t.Errorf("tailText = %q, want %q", got, tt.want)
 			}

@@ -150,8 +150,9 @@ type run struct {
 func (r *run) add(f report.Failure) { r.failures = append(r.failures, f) }
 
 func (r *run) fix(c config.Check) error {
-	stdout, stderr, code, err := r.exec.Run(r.ctx, r.root, c.Fix, c.Timeout)
-	excerpt := r.tail(stdout, stderr)
+	out, err := r.exec.Run(r.ctx, r.root, c.Fix, c.Timeout)
+	code := out.ExitCode
+	excerpt := r.tail(out)
 	switch {
 	case errors.Is(err, ErrTimeout):
 		r.add(report.Failure{Check: c.Name, Rule: RuleFix, Message: fmt.Sprintf("fix command timed out after %s", c.Timeout), Excerpt: excerpt})
@@ -159,7 +160,7 @@ func (r *run) fix(c config.Check) error {
 	case err != nil:
 		return toolError(c.Name, "fix", err)
 	case notRunnable(code):
-		return toolError(c.Name, "fix", notRunnableErr(code, stderr))
+		return toolError(c.Name, "fix", notRunnableErr(code, out.Stderr))
 	case code != 0:
 		r.add(report.Failure{Check: c.Name, Rule: RuleFix, Message: fmt.Sprintf("fix command exited %d", code), Excerpt: excerpt})
 	}
@@ -167,8 +168,9 @@ func (r *run) fix(c config.Check) error {
 }
 
 func (r *run) check(c config.Check, p parse.Parser) error {
-	stdout, stderr, code, err := r.exec.Run(r.ctx, r.root, c.Cmd, c.Timeout)
-	excerpt := r.tail(stdout, stderr)
+	out, err := r.exec.Run(r.ctx, r.root, c.Cmd, c.Timeout)
+	stdout, stderr, code := out.Stdout, out.Stderr, out.ExitCode
+	excerpt := r.tail(out)
 	switch {
 	case errors.Is(err, ErrTimeout):
 		r.add(report.Failure{Check: c.Name, Rule: RuleTimeout, Message: fmt.Sprintf("command timed out after %s", c.Timeout), Excerpt: excerpt})
@@ -235,26 +237,31 @@ const omittedMarker = "… (earlier output omitted)"
 // tail returns the end of stdout followed by stderr (so error messages, usually on stderr, come
 // last and survive), limited to the excerpt caps. report.Build keeps the head of an excerpt, so
 // the runner pre-cuts the tail itself: the end of a failing command's output is what matters.
-func (r *run) tail(stdout, stderr []byte) string {
-	out := strings.TrimRight(string(stdout), "\n")
-	if e := strings.TrimRight(string(stderr), "\n"); e != "" {
-		if out != "" {
-			out += "\n"
+// When the executor already dropped output, the excerpt starts with omittedMarker too.
+func (r *run) tail(o Output) string {
+	s := strings.TrimRight(string(o.Stdout), "\n")
+	if e := strings.TrimRight(string(o.Stderr), "\n"); e != "" {
+		if s != "" {
+			s += "\n"
 		}
-		out += e
+		s += e
 	}
-	return tailText(out, r.caps.ExcerptLines, r.caps.ExcerptBytes)
+	return tailText(s, r.caps.ExcerptLines, r.caps.ExcerptBytes, o.Truncated)
 }
 
 // tailText keeps the last lines of s so that the result, including a leading omittedMarker line
-// when anything was cut, has at most maxLines lines and maxBytes bytes. Limits <= 0 mean none.
-func tailText(s string, maxLines, maxBytes int) string {
+// when anything was cut (or dropped is set: s itself is already a tail), has at most maxLines
+// lines and maxBytes bytes. Limits <= 0 mean none.
+func tailText(s string, maxLines, maxBytes int, dropped bool) string {
 	prefix := omittedMarker + "\n"
-	cut := false
+	cut := dropped
 	if maxLines > 0 {
 		lines := strings.Split(s, "\n")
-		if len(lines) > maxLines {
-			keep := max(maxLines-1, 0)
+		keep := maxLines
+		if cut || len(lines) > maxLines {
+			keep = maxLines - 1 // room for the marker line
+		}
+		if len(lines) > keep {
 			s = strings.Join(lines[len(lines)-keep:], "\n")
 			cut = true
 		}

@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -24,15 +26,15 @@ func init() {
 }
 
 func runCheck(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("check", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	tier := fs.String("tier", string(runner.TierAll), "checks to run: fast or all")
-	repo := fs.String("repo", ".", "repository root holding drydock.yaml")
-	out := fs.String("out", "", "report directory (default: a per-repo directory in the user cache dir)")
-	if err := fs.Parse(args); err != nil {
+	flags := flag.NewFlagSet("check", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	tier := flags.String("tier", string(runner.TierAll), "checks to run: fast or all")
+	repo := flags.String("repo", ".", "repository root holding drydock.yaml")
+	out := flags.String("out", "", "report directory (default: a per-repo directory in the user cache dir)")
+	if err := flags.Parse(args); err != nil {
 		return exitUsage
 	}
-	if fs.NArg() != 0 {
+	if flags.NArg() != 0 {
 		fmt.Fprintln(stderr, "usage: drydock check [--tier fast|all] [--repo dir] [--out dir]")
 		return exitUsage
 	}
@@ -63,6 +65,10 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if res.Report.OK() {
+		if err := removeStaleReports(outDir); err != nil {
+			fmt.Fprintf(stderr, "drydock check: %v\n", err)
+			return exitUsage
+		}
 		fmt.Fprintf(stdout, "ok: %d %s in %.1fs\n", res.Checks, plural(res.Checks, "check"), res.Duration.Seconds())
 		return exitOK
 	}
@@ -76,6 +82,17 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "report: %s\n", filepath.Join(outDir, report.MarkdownFile))
 	return exitFail
+}
+
+// removeStaleReports deletes report files left by an earlier failing run, so nobody reads a stale
+// failure report after a pass.
+func removeStaleReports(dir string) error {
+	for _, name := range []string{report.JSONFile, report.MarkdownFile} {
+		if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("remove stale report: %w", err)
+		}
+	}
+	return nil
 }
 
 // defaultOutDir is <user cache>/drydock/check/<basename>-<first 8 hex of sha256(abs repo)>, so

@@ -200,3 +200,38 @@ func TestCheckDefaultOutDir(t *testing.T) {
 		t.Errorf("defaultOutDir not stable per path: %q %q %q", got, again, other)
 	}
 }
+
+func TestCheckPassRemovesStaleReports(t *testing.T) {
+	repo := checkRepo(t, "preset: none\nchecks:\n  - {name: t, cmd: 'test -f fixed'}\n", nil)
+	out := filepath.Join(t.TempDir(), "out")
+	args := []string{"check", "--repo", repo, "--out", out}
+
+	var stdout, stderr bytes.Buffer
+	if code := run(args, &stdout, &stderr); code != exitFail {
+		t.Fatalf("first run: exit code = %d, want %d (stderr: %s)", code, exitFail, stderr.String())
+	}
+	other := filepath.Join(out, "notes.txt")
+	if err := os.WriteFile(other, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "fixed"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := run(args, &stdout, &stderr); code != exitOK {
+		t.Fatalf("second run: exit code = %d, want %d (stderr: %s)", code, exitOK, stderr.String())
+	}
+	if !okLine.MatchString(stdout.String()) {
+		t.Errorf("stdout = %q, want exactly one ok line", stdout.String())
+	}
+	for _, name := range []string{"report.json", "report.md"} {
+		if _, err := os.Stat(filepath.Join(out, name)); !os.IsNotExist(err) {
+			t.Errorf("stale %s not removed (stat err: %v)", name, err)
+		}
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Errorf("unrelated file in out dir removed: %v", err)
+	}
+}
