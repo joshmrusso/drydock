@@ -1,6 +1,6 @@
 # ADR 0002: YAML library
 
-- **Status:** proposed (needs owner approval per spec C6.9)
+- **Status:** accepted (owner approved 2026-12-17)
 - **Date:** 2026-12-16
 - **Task:** 0001-10
 
