@@ -257,7 +257,7 @@ tasks:
       golangci-lint: the `--out-format json` (or current equivalent) Issues array. For `go vet`:
       the text `file:line:col: message` format. Golden-file tests use captured real output.
     depends_on: [0001-11]
-    touches: ["internal/check/parse/golang/**"]
+    touches: ["internal/check/parse/golang/**", "cmd/drydock/parsers_golang.go"]
     acceptance: [AC-1]
     verify: ["go test ./internal/check/parse/golang/..."]
     risk: low
@@ -271,11 +271,12 @@ tasks:
     milestone: M1
     description: |
       `internal/check/parse/junit` (testcase failures/errors → Failure, file/line from
-      attributes or the stack excerpt when present) and `internal/check/parse/regex` (a
-      configurable pattern with named groups file/line/col/rule/message; when nothing matches,
-      the whole output tail becomes a single Failure, so failures are never lost).
+      attributes or the stack excerpt when present) and `internal/check/parse/regex` (built-in
+      patterns for common `path:line[:col]: message` formats; a per-check configurable pattern is
+      a later addition. When nothing matches, the runner's generic failure keeps the output tail,
+      so failures are never lost).
     depends_on: [0001-11]
-    touches: ["internal/check/parse/junit/**", "internal/check/parse/regex/**"]
+    touches: ["internal/check/parse/junit/**", "internal/check/parse/regex/**", "cmd/drydock/parsers_junit_regex.go"]
     acceptance: [AC-1]
     verify: ["go test ./internal/check/parse/junit/... ./internal/check/parse/regex/..."]
     risk: low

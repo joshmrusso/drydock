@@ -283,7 +283,10 @@ a sandbox container.
 - Every `bd` call runs with `DO_NOT_TRACK=1`. The store has **no Dolt remote**; it can be rebuilt
   from `tasks.yaml` plus GitHub.
 - Drydock drives the `bd … --json` CLI only and never links the experimental Go library. `bd` is
-  pinned to v1.4.0 (sha256 `aa15ed0645ad56ccccfb152d636c88877a3b8715c5c0c4a517da72dab0b81c5d`).
+  pinned to v1.4.0. Release tarball `beads_1.4.0_linux_amd64.tar.gz` sha256
+  `aa15ed0645ad56ccccfb152d636c88877a3b8715c5c0c4a517da72dab0b81c5d`; the `bd` binary inside it
+  (linux/amd64) sha256 `f4c1bb234927f58cb591fe581f27187999fad378a7dca11f114cb27ded5c6d06`.
+  `drydock doctor` checks the binary hash; other platforms need their own entry.
   The S1 prototype runs as a contract test before any version bump.
 - Drydock fields go in issue `metadata` as flat `drydock_*` keys and are always passed as JSON.
   Re-imports upsert each issue and each dependency, never through `bd import`. `bd ready` is called
