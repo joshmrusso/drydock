@@ -1,0 +1,7 @@
+checks:
+  - name: a
+    cmd: make a
+    timeout: 5 minutes
+  - name: b
+    cmd: make b
+    timeout: 0s

@@ -1,0 +1,7 @@
+checks:
+  - name: lint
+    cmd: make lint
+caps:
+  per_check: 0
+  total: -5
+  excerpt_lines: many

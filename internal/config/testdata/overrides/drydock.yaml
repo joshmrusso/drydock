@@ -1,0 +1,15 @@
+preset: none
+checks:
+  - name: fmt
+    fix: gofmt -w .
+  - name: journey
+    cmd: |
+      npm run e2e
+    parser: junit
+    tier: slow
+    needs: [services, browser]
+    timeout: 5m
+    affected: web/**
+caps:
+  per_check: 5
+  excerpt_bytes: 512

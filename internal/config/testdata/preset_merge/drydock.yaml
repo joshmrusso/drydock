@@ -1,0 +1,7 @@
+preset: fake
+checks:
+  - name: vet
+    cmd: go vet -tags integration ./...
+    parser: govet
+  - name: extra
+    cmd: ./scripts/extra.sh
