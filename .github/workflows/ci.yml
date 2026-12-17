@@ -1,6 +1,7 @@
 # HARD-PROTECTED FILE (spec C9.4): changes require a task that lists `.github/workflows/**` in its
 # `touches`, plus owner review.
-# Task 0001-16 will replace the steps below with `drydock check --tier all`.
+# Drydock checks itself: the job builds drydock from this commit and runs `drydock check --tier all`
+# with the repo's drydock.yaml (task 0001-16).
 #
 # Actions are pinned by full commit SHA; the trailing comment names the release tag.
 name: ci
@@ -48,23 +49,29 @@ jobs:
           check-latest: false
           cache: true
 
-      - name: Build
-        run: go build ./...
-
-      - name: Vet
-        run: go vet ./...
-
-      - name: Lint
+      # drydock check needs golangci-lint on PATH; the action only installs it here.
+      - name: Install golangci-lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.16.0
+          install-only: true
 
-      # The lint action puts golangci-lint on PATH. Apply the configured formatters
-      # (gofmt, goimports) and fail if they change anything.
-      - name: Check formatting
-        run: |
-          golangci-lint fmt ./...
-          git diff --exit-code
+      - name: Build drydock
+        run: go build -trimpath -o "$RUNNER_TEMP/drydock" ./cmd/drydock
 
-      - name: Test
-        run: go test -race ./...
+      - name: drydock check --tier all
+        run: '"$RUNNER_TEMP/drydock" check --tier all --out "$RUNNER_TEMP/drydock-report"'
+
+      # The format check's autofix rewrites files in place; in CI any rewrite means the commit was
+      # not formatted, so fail on a diff.
+      - name: Fail if autofix changed files
+        run: git diff --exit-code
+
+      - name: Upload drydock report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: drydock-report
+          path: ${{ runner.temp }}/drydock-report/
+          if-no-files-found: ignore
+          retention-days: 7

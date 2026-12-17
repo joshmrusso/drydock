@@ -1,0 +1,18 @@
+# Drydock checks itself with its own tool (task 0001-16). HARD-PROTECTED (spec C9.4).
+# Run: `make check` (all tiers) or `bin/drydock check --tier fast` (what agents run while working).
+preset: go
+
+checks:
+  # Replaces the preset's `test` check to add the race detector (same parser, same flags otherwise).
+  - name: test
+    cmd: go test -race -json -fullpath ./...
+    parser: go-test-json
+    timeout: 10m
+
+  # End-to-end tests build the drydock binary and run it against the fixture repos in
+  # testdata/fixtures. Slow tier: run by `make check` and CI, not in an agent's fix loop.
+  - name: e2e
+    cmd: GOPROXY=off go test -json -fullpath -count=1 -tags e2e ./e2e/...
+    parser: go-test-json
+    tier: slow
+    timeout: 10m
