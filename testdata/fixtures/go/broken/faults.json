@@ -1,0 +1,10 @@
+{
+  "note": "Each fault lives in its own file. vet.go's malformed struct tag is reported by go vet (check vet) and by golangci-lint's default govet linter (check lint), so it is listed under both. format.go is only misformatted: the format fix rewrites it and it must not appear in the report.",
+  "formatted": ["format.go"],
+  "faults": [
+    {"check": "vet", "file": "vet.go", "line": 7},
+    {"check": "lint", "file": "vet.go", "line": 7},
+    {"check": "lint", "file": "lint.go", "line": 7},
+    {"check": "test", "file": "fail_test.go", "line": 8}
+  ]
+}
