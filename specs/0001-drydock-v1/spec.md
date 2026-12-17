@@ -12,7 +12,7 @@ Personal projects need the same spec-driven agent pipeline used at work (plannin
 parallel agents → checks → review → PR), but leaner and more automated. The human invests in
 planning and the spec; Drydock takes an approved spec to merged code with minimal human involvement.
 It is also a testbed for comparing models and vendors per role, using Claude Max and local models on
-a home server (directly, or through LiteLLM).
+a local model server (directly, or through LiteLLM).
 
 ## Goals
 
@@ -21,7 +21,7 @@ a home server (directly, or through LiteLLM).
    condensed failures.
 3. Choose models per role in config, log each run with the models actually used, and make roles
    easy to compare.
-4. Run on the owner's Arch desktop; stay movable to a server VM later.
+4. Run on the owner's Unix machine; stay movable to a dedicated server later.
 5. Communicate asynchronously over Telegram: approvals, LGTMs, ideas, status.
 6. Require at least one human LGTM on every change (on the spec or the PR) while trust is built,
    and require a **code-level** LGTM for anything that can change Drydock's own safety controls.
@@ -574,7 +574,7 @@ timezone: America/New_York        # example
 slots: 8
 budget: {max_tokens_per_task: 4000000, daily_tokens: 40000000}
 endpoints:
-  homeserver: {base_url: http://models.lan:8000/v1, api_key_env: HOME_LLM_KEY}
+  local:      {base_url: http://models.lan:8000/v1, api_key_env: LOCAL_LLM_KEY}
   litellm:    {base_url: http://litellm.lan:4000/v1, api_key_env: LITELLM_DRYDOCK_KEY}
 providers:
   claude-code: {version: "<pinned>", max_concurrent: 3}
@@ -584,7 +584,7 @@ roles:
                                    {provider: openai-compat, endpoint: litellm, model: drydock-coder}]}
   reviewer.intent:   {candidates: [{provider: claude-code, model: opus}]}
   reviewer.security: {candidates: [{provider: openai-compat, endpoint: litellm, model: drydock-sec}]}
-  reviewer.verifier: {candidates: [{provider: openai-compat, endpoint: homeserver, model: local-big}]}
+  reviewer.verifier: {candidates: [{provider: openai-compat, endpoint: local, model: local-big}]}
 checks: {max_rounds: 3}
 review: {max_rounds: 3, verifier: {enabled: true, role: reviewer.verifier}}
 spec_review: {max_rounds: 2}
@@ -672,7 +672,7 @@ merges by hand.
   - Pass rate on a fixed fixture task.
   - Parsing its event stream for exit reason and tokens.
 - **S4 Sandbox topology:**
-  - rootless Docker vs Podman on Arch
+  - rootless Docker vs Podman on the Unix host
   - devcontainer CLI + compose + internal network + the egress proxy
   - attaching the network after build
   - proxy behaviour for Go, npm, pip and cargo
