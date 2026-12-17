@@ -276,6 +276,25 @@ a sandbox container.
   - no spec-review blockers are open
 - Auto-approval only skips the spec LGTM. At PR time, C9 recomputes risk from the diff.
 
+### C4.1 Beads store requirements (from spike S1, accepted 2026-12-17)
+
+- The Beads data lives in Drydock's own directory, `~/.local/share/drydock/beads/<owner>/<repo>/`,
+  **never inside a target repo**. Initialize it with `bd init --stealth --skip-agents --skip-hooks`.
+- Every `bd` call runs with `DO_NOT_TRACK=1`. The store has **no Dolt remote**; it can be rebuilt
+  from `tasks.yaml` plus GitHub.
+- Drydock drives the `bd … --json` CLI only and never links the experimental Go library. `bd` is
+  pinned to v1.4.0 (sha256 `aa15ed0645ad56ccccfb152d636c88877a3b8715c5c0c4a517da72dab0b81c5d`).
+  The S1 prototype runs as a contract test before any version bump.
+- Drydock fields go in issue `metadata` as flat `drydock_*` keys and are always passed as JSON.
+  Re-imports upsert each issue and each dependency, never through `bd import`. `bd ready` is called
+  with `-n 0`.
+- Beads holds only the statuses `open`, `in_progress`, `closed` (= merged) and `deferred`
+  (= abandoned). The full C5 state machine lives in Drydock's SQLite. Beads does not stop a blocked
+  task from being claimed, so the scheduler enforces dependencies itself.
+- `drydock doctor` verifies the `bd` version and binary hash, that no target repo contains
+  `.beads/`, that bd hasn't set `core.hooksPath` or added agent files there, and that the store
+  has no remote.
+
 ### C5. Dispatcher (`drydock serve`)
 
 - Runs from the **pinned binary** (C9.6).
@@ -820,7 +839,8 @@ merges by hand.
 
 - Repo: `drydock`, under the owner's personal GitHub account.
 - The GitHub App is owned by the owner's personal account.
-- Task store: Beads first (owner's choice), behind a `Store` interface.
+- Task store: Beads (owner's choice, confirmed by spike S1), behind a `Store` interface, under the
+  C4.1 isolation requirements.
 - Dependent tasks wait until their dependencies have merged.
 - Strict egress allowlist. Routing strategy: fallback only in v1.
 - The repo is private with no GitHub Pro, so branch protection and CODEOWNERS enforcement move to v2
