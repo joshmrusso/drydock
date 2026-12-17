@@ -172,7 +172,7 @@ tasks:
     milestone: M0
     spike: S3
     description: |
-      Against the home server model VM: configure opencode with an OpenAI-compatible provider,
+      Against the local model server: configure opencode with an OpenAI-compatible provider,
       and record the server flags needed for tool calls (llama.cpp --jinja / vLLM tool-call
       parser / Ollama num_ctx). Run a fixed fixture task (e.g. "add a flag to a tiny Go CLI and
       a test") 3 times per model on 2–3 models. Record pass rate, wall time and tokens. Document
@@ -192,7 +192,7 @@ tasks:
     milestone: M0
     spike: S4
     description: |
-      On the Arch host: rootless Docker vs Podman (devcontainer CLI and compose compatibility).
+      On the Unix host: rootless Docker vs Podman (devcontainer CLI and compose compatibility).
       Prototype the C2.3 topology: build on the default network, then attach to an `--internal`
       task network that contains the egress proxy container (a stub, e.g. tinyproxy, is fine
       here). Confirm no-DNS, raw-IP refusal, and proxy behaviour for `go mod download`,
