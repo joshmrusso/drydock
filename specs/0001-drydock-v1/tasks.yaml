@@ -238,7 +238,7 @@ tasks:
       an injectable executor (tests use a fake). Runs on the local machine in M1; sandbox
       execution arrives in M2.
     depends_on: [0001-10, 0001-11]
-    touches: ["internal/check/runner/**", "cmd/drydock/check*.go"]
+    touches: ["internal/check/runner/**", "internal/check/parse/registry.go", "cmd/drydock/check*.go"]
     acceptance: [AC-2, AC-3]
     verify: ["go test ./internal/check/runner/..."]
     risk: low
@@ -257,7 +257,7 @@ tasks:
       golangci-lint: the `--out-format json` (or current equivalent) Issues array. For `go vet`:
       the text `file:line:col: message` format. Golden-file tests use captured real output.
     depends_on: [0001-11]
-    touches: ["internal/check/parse/golang/**", "internal/check/parse/registry.go"]
+    touches: ["internal/check/parse/golang/**"]
     acceptance: [AC-1]
     verify: ["go test ./internal/check/parse/golang/..."]
     risk: low
