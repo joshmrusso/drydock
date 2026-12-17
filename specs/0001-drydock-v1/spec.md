@@ -442,11 +442,12 @@ in a sandbox container.
 
 ### C9. GitHub integration and merge policy
 
-**C9.1 Repo requirements.** v1 repos are **private on a free personal account**. That means no
-branch protection, rulesets or CODEOWNERS enforcement; on free personal accounts those need a
-public repo or GitHub Pro. GitHub's merge queue is org-only, so Drydock runs Slipway itself.
-**In v1, the pinned Drydock binary enforces every merge rule (C9.5, C9.6).** GitHub-side
-enforcement (C9.3) is v2.
+**C9.1 Repo requirements.** Repos must be **public**, or the owner needs GitHub Pro, for rulesets
+and CODEOWNERS enforcement. The Drydock repo is public (since 2026-12-17), so C9.3 applies in v1.
+A private repo on a free plan gets no GitHub-side enforcement; the pinned binary (C9.5, C9.6) is
+then the only gate, which is an accepted risk for that repo. GitHub's merge queue is org-only, so
+Drydock runs Slipway itself. Public repos also get GitHub secret scanning with push protection,
+which is enabled as a second layer behind the gitleaks pre-push hook and CI step.
 
 **C9.2 GitHub App** (owned by the owner's personal account):
 - Permissions: `contents:write`, `pull_requests:write`, `statuses:write`, `checks:write`,
@@ -455,15 +456,18 @@ enforcement (C9.3) is v2.
   kept in the keyring.
 - PRs are authored by the App, so the owner can approve them.
 
-**C9.3 Branch protection on main (v2: needs a public repo or GitHub Pro):**
+**C9.3 Branch protection on main** (a repository ruleset, `main-protection`):
 - Required: CI (a GitHub Actions check), `drydock/checks` (M2+), and `drydock/review` (M2+,
   produced by the intent lens until M5). The Drydock statuses are pinned to the Drydock App as
   their source.
-- "Dismiss stale approvals" is on.
+- "Dismiss stale approvals" is on. Deletion and force-pushes are blocked.
+- The owner is the only bypass actor, with mode **pull request only**: the owner can merge their
+  own PRs without a second approval, but nobody pushes directly to `main`. That includes any agent
+  using the owner's token.
 - "Require review from Code Owners" is on, with **CODEOWNERS covering the hard-protected set**, so
   **GitHub itself** enforces an owner review on those paths. For those PRs the Telegram LGTM button
   only links to the GitHub review.
-- **v1 substitute:** Drydock posts `drydock/checks` and `drydock/review` as informational statuses.
+- **For repos without GitHub enforcement (private, no Pro):** Drydock posts `drydock/checks` and `drydock/review` as informational statuses.
   The pinned policy engine refuses to merge unless CI, both statuses and the C9.5 rules pass.
   Hard-protected paths need a Drydock-recorded LGTM, which can be a GitHub approval or Telegram;
   "dismiss stale approvals" is covered by tying LGTMs to the SHA (C9.5). The owner never merges by
@@ -473,7 +477,7 @@ enforcement (C9.3) is v2.
 - `drydock.yaml`
 - `.github/**`, `.devcontainer/**`, the compose file named by `env.services`
 - `AGENTS.md`, `CLAUDE.md`, `.claude/**`, `.mcp.json`
-- `.drydock/**`, `CODEOWNERS`, `.gitleaks.toml`, `scripts/git-hooks/**`
+- `.drydock/**`, `CODEOWNERS` (lives at `.github/CODEOWNERS`), `.gitleaks.toml`, `scripts/git-hooks/**`
 - package-manager registry/source settings (`.npmrc`, `pip.conf`, `.cargo/config*`, `go.work`
   replace directives)
 - in the Drydock repo, also `config/**`, `prompts/**`, and
@@ -807,17 +811,13 @@ merges by hand.
 
 ## Risks
 
-- **No GitHub-side enforcement in v1 (private repo, no Pro).** The App's `contents:write` could
-  push to main directly, and nothing on GitHub stops a compromised daemon or App key. Mitigations:
-  - Only host-side code from the pinned binary ever holds the App key.
-  - Every merge goes through the policy engine.
-  - Rule 2 (the Drydock repo always needs an LGTM in v1).
-  - The key is 0600 and kept out of every container mount.
-
-  Accepted risk for v1; C9.3 comes in v2.
+- **Repos without GitHub-side enforcement** (private repos on a free plan): the App's
+  `contents:write` could push to main directly, and only the pinned binary stands in the way.
+  Accepted risk for such repos. The Drydock repo itself is public and has C9.3 enforcement.
 - **Drydock merges into itself.** Mitigations:
   - Rule 2 (the Drydock repo always needs an LGTM in v1).
-  - The hard-protected set (enforced by the pinned policy engine in v1; by GitHub CODEOWNERS in v2).
+  - The hard-protected set, enforced by GitHub CODEOWNERS and the ruleset, and by the pinned
+    policy engine.
   - The pinned binary with owner-confirmed upgrades.
   - Shakedown.
 - **Prompt injection steering agents or reviewers.** Mitigations:
@@ -826,7 +826,7 @@ merges by hand.
   - Scanners that models can't override.
   - Security-blocker escalation.
   - Policy read from base.
-  - The protected paths (enforced by the pinned binary in v1; by GitHub in v2).
+  - The protected paths, enforced by GitHub (CODEOWNERS) and by the pinned binary.
 - **Claude Max usage limits.** Max limits assume ordinary individual use, and the weekly limit can
   sideline Claude for days. Mitigations:
   - Provider concurrency caps.
@@ -849,7 +849,9 @@ merges by hand.
   C4.1 isolation requirements.
 - Dependent tasks wait until their dependencies have merged.
 - Strict egress allowlist. Routing strategy: fallback only in v1.
-- The repo is private with no GitHub Pro, so branch protection and CODEOWNERS enforcement move to v2
-  (amendment, 2026-12-16).
+- The repo was briefly private (C9.3 deferred to v2). It was made **public** on 2026-12-17, which
+  restores C9.3 in v1: ruleset `main-protection` with a required `ci` check, code-owner review,
+  stale-review dismissal, and owner bypass for pull requests only. Secret scanning and push
+  protection are enabled.
 - Development of Drydock happens in the owner's sandboxed Claude container. Running Drydock itself
   (M2+, which starts containers) needs a host with Docker or Podman; see the S4 decision.
