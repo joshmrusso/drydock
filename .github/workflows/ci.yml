@@ -1,0 +1,57 @@
+# HARD-PROTECTED FILE (spec C9.4): changes require a task that lists `.github/workflows/**` in its
+# `touches`, plus owner review.
+# Task 0001-16 will replace the steps below with `drydock check --tier all`.
+#
+# Actions are pinned by full commit SHA; the trailing comment names the release tag.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.5"
+          check-latest: false
+          cache: true
+
+      - name: Build
+        run: go build ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.16.0
+
+      # The lint action puts golangci-lint on PATH. Apply the configured formatters
+      # (gofmt, goimports) and fail if they change anything.
+      - name: Check formatting
+        run: |
+          golangci-lint fmt ./...
+          git diff --exit-code
+
+      - name: Test
+        run: go test -race ./...
