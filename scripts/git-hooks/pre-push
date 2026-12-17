@@ -1,0 +1,35 @@
+#!/bin/sh
+# pre-push: block pushes that add secrets or PII (spec C6.1). HARD-PROTECTED.
+# Install with `make hooks`. Scans only the commits being pushed, using .gitleaks.toml.
+# A finding blocks the push. Never bypass with --no-verify: if a secret was committed, remove it
+# from history (and rotate it) before pushing.
+set -eu
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+	echo "pre-push: gitleaks not found on PATH; refusing to push unscanned commits." >&2
+	echo "pre-push: install gitleaks 8.30.1 (see .github/workflows/ci.yml for the pinned checksum)." >&2
+	exit 1
+fi
+
+root=$(git rev-parse --show-toplevel)
+config="$root/.gitleaks.toml"
+zero=0000000000000000000000000000000000000000
+remote="$1"
+status=0
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+	[ "$local_sha" = "$zero" ] && continue # branch deletion
+	if [ "$remote_sha" = "$zero" ]; then
+		# New branch: scan commits not already on the remote.
+		range="$local_sha --not --remotes=$remote"
+	else
+		range="$remote_sha..$local_sha"
+	fi
+	echo "pre-push: scanning $local_ref ($range)" >&2
+	if ! gitleaks git --no-banner --redact --config "$config" --log-opts="$range" "$root"; then
+		echo "pre-push: gitleaks found secrets or PII in $local_ref; push blocked." >&2
+		status=1
+	fi
+done
+
+exit $status

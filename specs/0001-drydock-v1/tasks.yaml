@@ -76,7 +76,29 @@ tasks:
     category: setup
     role_hint: coder.default
 
-  - id: 0001-04
+  - id: 0001-03a
+    title: Secret and PII scanning (pre-push hook + CI)
+    kind: setup
+    assignee: agent
+    milestone: M1
+    description: |
+      Added at the owner's request (2026-12-17), moving the C6 secret scanner up from M5.
+      `.gitleaks.toml`: the gitleaks defaults plus rules for emails, private IPv4 addresses, LAN
+      hostnames and home-directory paths, with narrow allowlists.
+      `scripts/git-hooks/pre-push`: scans the commits being pushed and blocks on findings, or when
+      gitleaks is missing. `make hooks` symlinks it into .git/hooks (not core.hooksPath,
+      which `drydock doctor` flags); `make secrets` runs a full scan.
+      CI: a gitleaks 8.30.1 step (checksum-verified binary) over full history, run first.
+      Both new files are added to the hard-protected paths (spec C9.4, AGENTS.md).
+    depends_on: [0001-03]
+    touches: [".gitleaks.toml", "scripts/git-hooks/**", ".github/workflows/**", "Makefile",
+              "AGENTS.md", "specs/0001-drydock-v1/spec.md", "specs/0001-drydock-v1/tasks.yaml"]
+    acceptance: []
+    verify: ["make secrets", "actionlint .github/workflows/ci.yml"]
+    risk: high
+    category: setup
+    role_hint: coder.default
+
     title: drydock doctor
     kind: code
     assignee: agent

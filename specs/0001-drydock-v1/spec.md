@@ -473,7 +473,7 @@ enforcement (C9.3) is v2.
 - `drydock.yaml`
 - `.github/**`, `.devcontainer/**`, the compose file named by `env.services`
 - `AGENTS.md`, `CLAUDE.md`, `.claude/**`, `.mcp.json`
-- `.drydock/**`, `CODEOWNERS`
+- `.drydock/**`, `CODEOWNERS`, `.gitleaks.toml`, `scripts/git-hooks/**`
 - package-manager registry/source settings (`.npmrc`, `pip.conf`, `.cargo/config*`, `go.work`
   replace directives)
 - in the Drydock repo, also `config/**`, `prompts/**`, and
@@ -611,7 +611,10 @@ merges by hand.
   - CI running `drydock check`, and `drydock doctor`
   - **GitHub App created and installed with minimal permissions**
   - spikes S1–S4
-- **M1 Checks:** C1 with the go preset, junit and regex parsers.
+- **M1 Checks:** C1 with the go preset, junit and regex parsers. **Secret and PII scanning starts
+  here** (task 0001-03a, owner request 2026-12-17): gitleaks with the repo's `.gitleaks.toml`
+  (default credential rules plus PII and infrastructure rules) runs in a local pre-push hook and in
+  CI. In M5 the same scanner joins the C6 scanners stage for Drydock-run PRs.
 - **M2 Single task:** `drydock run <task>`:
   - C2.1–C2.3 (log-only egress) and C2.5
   - devcontainer validation

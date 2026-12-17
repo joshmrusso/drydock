@@ -1,0 +1,79 @@
+# Secret and PII scanning rules (spec C6.1, C9.4). HARD-PROTECTED: changes need owner review.
+# Used by the local pre-push hook (scripts/git-hooks/pre-push) and by CI (.github/workflows/ci.yml).
+#
+# The gitleaks default rules cover known credential formats (cloud keys, GitHub/Slack/Stripe
+# tokens, private keys, JWTs, ...). The rules below add PII and infrastructure details that should
+# never land in a public-able repo. Allowlist entries must stay narrow: prefer an exact value over
+# a pattern.
+
+title = "drydock"
+
+[extend]
+useDefault = true
+
+# --- PII -------------------------------------------------------------------------------------
+
+[[rules]]
+id = "pii-email-address"
+description = "Email address (possible PII)"
+regex = '''[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'''
+keywords = ["@"]
+tags = ["pii"]
+
+  [[rules.allowlists]]
+  description = "Non-personal addresses: tooling, placeholders, bots"
+  regexTarget = "match"
+  regexes = [
+    '''(?i)^noreply@anthropic\.com$''',
+    '''(?i)@users\.noreply\.github\.com$''',
+    '''(?i)^(?:noreply|no-reply|git|test|user|someone|nobody)@''',
+    '''(?i)@(?:[a-z0-9-]+\.)*example\.(?:com|org|net)$''',
+    '''(?i)@localhost$''',
+  ]
+
+# --- Infrastructure details ------------------------------------------------------------------
+
+[[rules]]
+id = "private-ipv4-address"
+description = "Private (RFC 1918) IPv4 address: internal network detail"
+regex = '''\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b'''
+keywords = ["10.", "192.168.", "172."]
+tags = ["infra"]
+
+  [[rules.allowlists]]
+  description = "Docker's default bridge gateway and documentation examples"
+  regexTarget = "match"
+  regexes = ['''^172\.17\.0\.1$''', '''^10\.0\.0\.1$''']
+
+[[rules]]
+id = "lan-hostname"
+description = "LAN hostname (.lan, .local, .home.arpa, .internal): internal network detail"
+regex = '''\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:lan|local|home\.arpa|internal)\b'''
+keywords = [".lan", ".local", ".home.arpa", ".internal"]
+tags = ["infra"]
+
+  [[rules.allowlists]]
+  description = "Spec example hostnames (placeholders) and Docker's host alias"
+  regexTarget = "match"
+  regexes = ['''^models\.lan$''', '''^litellm\.lan$''', '''^host\.docker\.internal$''']
+
+[[rules]]
+id = "user-home-path"
+description = "Absolute home-directory path (leaks usernames and machine layout)"
+# The match includes the character before the path: gitleaks' default global allowlist ignores
+# matches that *start* with /home/..., so a bare-path match would never be reported. A path at the
+# very start of a line is therefore not caught (rare in practice).
+regex = '''[\s"'=:(\[,](?:/home/[a-z_][a-z0-9_-]*|/Users/[A-Za-z][A-Za-z0-9._-]*)/'''
+keywords = ["/home/", "/users/"]
+tags = ["pii", "infra"]
+
+  [[rules.allowlists]]
+  description = "Generic, CI and placeholder users (test fixtures use /home/dev, /home/u)"
+  regexTarget = "match"
+  regexes = ['''^.(?:/home/(?:runner|user|node|dev|u|me|test)|/Users/(?:runner|user|dev|u|me|test))/$''']
+
+# --- Global allowlist ------------------------------------------------------------------------
+
+[[allowlists]]
+description = "Module checksum files (hashes, not secrets)"
+paths = ['''(?:^|/)go\.sum$''']
