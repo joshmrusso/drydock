@@ -28,7 +28,8 @@ Findings and the recommendation are in
 ```sh
 export CLAUDE_CODE_OAUTH_TOKEN=...      # from `claude setup-token`; never commit or paste it
 spikes/s2/claude-headless.sh            # uses a mktemp dir
-RUN_CONTROL=1 spikes/s2/claude-headless.sh /tmp/s2x
+RUN_CONTROL=1 spikes/s2/claude-headless.sh bin/s2   # or a dir of your choice; bin/ is git-ignored
+ENGINE=podman spikes/s2/claude-headless.sh bin/s2  # Podman instead of Docker
 
 # with the gateway run
 LITELLM_BASE_URL=http://litellm.example:4000 LITELLM_KEY=... LITELLM_MODEL=drydock-coder \

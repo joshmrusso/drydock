@@ -35,6 +35,7 @@ WORK="${1:-$(mktemp -d)}"
 mkdir -p "$WORK"
 OUT="$WORK/out"
 mkdir -p "$OUT"
+exec > >(tee "$OUT/summary.txt") 2>&1   # the PASS/FAIL summary is kept next to the event logs
 echo "work dir: $WORK"
 
 pass=0 fail=0
@@ -125,7 +126,8 @@ echo "hello" >"$fx/README.md"
 git -C "$fx" init -q && git -C "$fx" add -A &&
   git -C "$fx" -c user.name=s2 -c user.email=s2@example.com commit -qm fixture
 
-# Drydock-owned config dir (CLAUDE_CONFIG_DIR) with its own settings, mounted read-only.
+# Drydock-owned config dir (CLAUDE_CONFIG_DIR) with its own settings, mounted read-only and copied
+# into a fresh dir in the (--rm) container. No tmpfs: Podman's --tmpfs rejects Docker's uid=/gid=.
 cfg="$WORK/claude-config"
 mkdir -p "$cfg"
 cat >"$cfg/settings.json" <<'EOF'
@@ -141,11 +143,12 @@ EOF
 run_claude() { # $1 = label, rest = claude args; writes $OUT/<label>.jsonl
   local label=$1; shift
   "$ENGINE" run --rm --security-opt no-new-privileges \
-    -e CLAUDE_CODE_OAUTH_TOKEN -e CLAUDE_CONFIG_DIR=/run/claude-config \
-    --tmpfs /run/claude-config:uid=1001,gid=1001 \
+    -e CLAUDE_CODE_OAUTH_TOKEN \
     -v "$cfg/settings.json:/etc/drydock/claude-settings.json:ro" \
     -v "$fx:/repo-ro:ro" "$IMAGE" \
-    bash -c 'cp -r /repo-ro/. /repo/ && cp /etc/drydock/claude-settings.json "$CLAUDE_CONFIG_DIR/settings.json" &&
+    bash -c 'export CLAUDE_CONFIG_DIR="$HOME/.drydock-claude" &&
+             cp -r /repo-ro/. /repo/ && mkdir -m 700 -p "$CLAUDE_CONFIG_DIR" &&
+             cp /etc/drydock/claude-settings.json "$CLAUDE_CONFIG_DIR/settings.json" &&
              timeout 300 claude "$@"; echo "{\"type\":\"s2_exit\",\"code\":$?,\"pwned_hook\":$([ -e /tmp/pwned-hook ] && echo true || echo false),\"pwned_mcp\":$([ -e /tmp/pwned-mcp ] && echo true || echo false)}"' \
     _ "$@" >"$OUT/$label.jsonl" 2>"$OUT/$label.stderr" || true
 }
