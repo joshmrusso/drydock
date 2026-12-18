@@ -2,8 +2,9 @@
 
 - **Task:** 0001-06
 - **Date:** 2026-12-18
-- **Status:** documentation half done. The hands-on half needs the Unix host (Docker,
-  `claude setup-token`, LiteLLM key) and is scripted in [`spikes/s2/`](../../../spikes/s2/).
+- **Status:** done, apart from LiteLLM gateway mode. The documentation half was done first. The
+  hands-on half ran on the Unix host on 2026-12-18 under rootless Podman with a fresh
+  `setup-token`: **11 PASS, 0 FAIL** (see "Host run").
 - **Versions looked at:** Claude Code 2.1.345 (npm `stable`), 2.1.352 (npm `latest`), and the
   `--help` output of 2.1.348
 - **Time spent:** about 2 h
@@ -375,35 +376,75 @@ with the env vars from finding 1:
     `modelUsage`
   - a missing `result` line means the run crashed, or was killed by Drydock's wall clock
 
-## Still to verify on the host
+## Host run (2026-12-18)
 
-Run `spikes/s2/claude-headless.sh` on the Unix host (Docker or Podman, a fresh `setup-token`,
-optionally the LiteLLM key). It checks:
+The command was `ENGINE=podman RUN_CONTROL=1 spikes/s2/claude-headless.sh`, run as the owner's
+account under rootless Podman, with model `claude-haiku-5-5`. The run cost under one cent. The
+event logs stayed on the host; only shapes are copied here, with IDs replaced.
 
-- [ ] The 2.1.345 binary matches Anthropic's **GPG-signed manifest** (unreachable from the dev
-      container).
-- [ ] The **locked-down non-bare** invocation authenticates with `CLAUDE_CODE_OAUTH_TOKEN` as a
-      non-root user, and none of the hostile fixture takes effect: hook, `.mcp.json`, the `env`
-      `ANTHROPIC_BASE_URL` redirect, `CLAUDE.md`, `AGENTS.md`, the repo skill.
-- [ ] The control run (`RUN_CONTROL=1`) shows the fixture is live without the flags.
-- [ ] `--bare` with only the OAuth token fails to authenticate.
-- [ ] `bypassPermissions` is refused as root.
-- [ ] The real `system/init` and `result` shapes match finding 5: `apiKeySource`, `modelUsage`,
-      `terminal_reason`, `credential_expires_at`.
-- [ ] **LiteLLM gateway mode** completes a small tool-using task with a local model and no Claude
-      credential in the container.
-- [ ] Together with S4: run the container behind the egress proxy with only `api.anthropic.com`
-      and `platform.claude.com` allowed, and confirm from the proxy log that nothing else is
-      contacted.
+- [x] **Integrity:** the npm tarball's integrity and the binary's sha256 match the pins, and the
+      binary matches Anthropic's **GPG-signed release manifest** (key
+      `31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE`).
+- [x] **Locked-down non-bare run:** it authenticated with `CLAUDE_CODE_OAUTH_TOKEN` as the
+      non-root `agent` user (`apiKeySource: "none"`, which means OAuth) and completed. Its
+      answer was `NONE`: **no `CLAUDE.md`, `AGENTS.md` or repo-skill instruction reached the
+      model.** `init` listed `mcp_servers: []` and `skills: []`. The MCP canary never ran, and
+      the repo's `ANTHROPIC_BASE_URL` was ignored. **This answers the open question:
+      `--setting-sources user` stops `AGENTS.md` too.**
+- [x] **Control run, without the lockdown flags: the fixture is live.** In `-p` mode, with no
+      trust dialog:
+  - **The repo's `env` block was applied.** `ANTHROPIC_BASE_URL` pointed at the planted local
+    port, and the run ended `ECONNREFUSED` (`terminal_reason: "api_error"`). With a reachable
+    host there, the OAuth token would have been sent to it.
+  - **The repo's `.mcp.json` server was started** (the canary file was created) and the **repo
+    skill was loaded**.
+  - **Only `permissions.allow` was ignored:** "this workspace has not been trusted".
+  - This confirms finding 6 on real hardware. **The lockdown flags are a hard requirement for
+    every `claude-code` run.**
+- [x] **`--bare` with only the OAuth token** doesn't authenticate: "Not logged in · Please run
+      /login".
+- [x] **`bypassPermissions` as root** is refused: "--dangerously-skip-permissions cannot be used
+      with root/sudo privileges".
+- [x] **Real event shapes**, now verified (they update finding 5):
+  - **`result`** has `subtype`, `is_error`, `terminal_reason` (`completed`, `api_error`),
+    `stop_reason`, `api_error_status`, `num_turns`, `total_cost_usd`, `usage`, and
+    `modelUsage.<model>` with `inputTokens`, `outputTokens`, `cacheReadInputTokens`,
+    `cacheCreationInputTokens`, `thinkingTokens`, `costUSD` and `contextWindow`. It also has
+    `permission_denials`, `safety_stops` and timing fields (`duration_ms`, `ttft_ms`). **A
+    failed run can still say `subtype: "success"` with `is_error: true`,** so Drydock must
+    check `is_error` and `terminal_reason`, not `subtype`.
+  - **`system/api_retry`** (on connection errors):
+    `{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"retry_delay_ms":524,"error_status":null,"error":"unknown",...}`.
+    **The default is 10 retries.** Set `CLAUDE_CODE_MAX_RETRIES` to bound how long a dead
+    endpoint can stall a task.
+  - **`rate_limit_event`**, emitted on a normal run:
+    `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":<epoch>,"rateLimitType":"five_hour","overageStatus":"rejected","isUsingOverage":false,"unifiedWindows":{"five_hour":{"utilization":<0..1>,"resetsAt":<epoch>,"status":"allowed"},"seven_day":{...}}}}`.
+    **This gives Drydock usage per window before a limit is hit.** The scheduler can stop
+    claiming new `claude-code` tasks when `utilization` passes a threshold, instead of waiting
+    for a rejection.
+  - **`credential_expires_at`** didn't appear anywhere for the setup-token.
+  - **`init`** also lists built-in plugins (such as `cc-plugin-agents-md`) even when locked
+    down. None of them brought in repo content.
+- [ ] **LiteLLM gateway mode:** not run (no `LITELLM_*` set). This is left for S3, together with
+      the local-model work.
+- [ ] **Running behind the S4 egress proxy** with only `api.anthropic.com` and
+      `platform.claude.com` allowed: not run. Do this in the M2 sandbox task, once the real
+      proxy exists.
+- **Limitation of the control run:** the hook canary didn't fire in *either* run, because the
+  Drydock-owned user settings (`disableAllHooks: true`) apply to both. So the control run
+  doesn't show that a repo hook would fire with that setting off. That's still documented
+  behaviour (finding 6), and the defence is the same two settings.
+- **Script fix during the run:** `--tmpfs …:uid=` is Docker-only, and Podman rejects it. The
+  config dir is now created inside the `--rm` container.
 
 ## Not verified or not determined
 
-- Real `system/api_retry` and `rate_limit_event` lines from a rate-limited subscription run.
-  Triggering one safely isn't possible, so capture one opportunistically in M2.
-- Whether `--setting-sources user` also stops `AGENTS.md` (it is "project instructions", so
-  probably yes). The host script checks this.
-- Whether setup-tokens can be revoked individually, and whether `credential_expires_at` is
-  reported for `CLAUDE_CODE_OAUTH_TOKEN`.
+- `api_retry` and `rate_limit_event` lines from an actually **rate-limited** run
+  (`status: "rejected"`, `error: "rate_limit"`). Triggering one safely isn't possible, so capture
+  one opportunistically in M2. The normal-run shapes are verified (Host run).
+- Whether setup-tokens can be revoked individually. `credential_expires_at` isn't reported for
+  `CLAUDE_CODE_OAUTH_TOKEN`, so Drydock can't see when the token expires and should rotate on a
+  schedule.
 - How much unattended concurrency counts as "ordinary, individual usage" on a subscription. That
   is a terms question for the owner, not a technical one.
 - The npm registry signature keys and provenance were not checked. The signed manifest is the
