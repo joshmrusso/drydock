@@ -60,6 +60,11 @@ NET_EGRESS=$P-egress
 PROXY=$P-proxy
 PROXY_URL=http://$PROXY:8888
 LABEL=drydock.spike=s4
+# Podman stores local builds as localhost/<name>; a bare short name would be looked up remotely.
+LOCAL=
+[ "$RT" = podman ] && LOCAL=localhost/
+PROXY_IMG=${LOCAL}$P-proxy:latest
+DC_IMG=${LOCAL}$P-dc:latest
 
 redact() {
 	local host user
@@ -71,35 +76,53 @@ redact() {
 		-e 's/\b172\.(1[6-9]|2[0-9]|3[01])(\.[0-9]{1,3}){2}\b/<private-ip>/g'
 		-e "s#${HOME}#~#g")
 	[ "${#host}" -ge 3 ] && args+=(-e "s/\\b${host}\\b/<host>/g")
-	# The user name only where it is part of a path or temp-dir name (e.g. devcontainercli-<user>).
-	[ -n "$user" ] && args+=(-e "s#([/-])${user}\\b#\\1<user>#g")
+	# The user name where tools embed it in paths (home dirs, devcontainercli-<user> temp dirs).
+	[ -n "$user" ] && args+=(-e "s#/home/${user}\\b#/home/<user>#g" -e "s#devcontainercli-${user}\\b#devcontainercli-<user>#g")
 	sed -u "${args[@]}"
 }
 exec > >(redact | tee "$LOG") 2>&1
 
 PASS=0
 FAIL=0
+ERROR=0
 section() { printf '\n=== %s\n' "$*"; }
 info() { printf -- '--- %s\n' "$*"; }
 
 # check NAME ok|fail CMD...: runs CMD, compares success with the expectation, shows output tail.
+# Exit 125/126/127 means the runtime could not start the container or command at all: that is
+# an ERROR, never a PASS, even when a failure was expected. Returns 0 only on PASS.
 check() {
 	local name=$1 want=$2
 	shift 2
-	local out rc got start=$SECONDS
+	local out rc got res start=$SECONDS
 	out=$("$@" 2>&1)
 	rc=$?
 	got=ok
 	[ "$rc" -ne 0 ] && got=fail
-	if [ "$got" = "$want" ]; then
-		PASS=$((PASS + 1))
-		printf 'PASS  %-58s want=%-4s got=%-4s exit=%-3d %3ds\n' "$name" "$want" "$got" "$rc" $((SECONDS - start))
-	else
-		FAIL=$((FAIL + 1))
-		printf 'FAIL  %-58s want=%-4s got=%-4s exit=%-3d %3ds\n' "$name" "$want" "$got" "$rc" $((SECONDS - start))
-	fi
-	[ -n "$out" ] && printf '%s\n' "$out" | tail -n "${TAIL:-6}" | sed 's/^/      | /'
-	return 0
+	case "$rc" in
+	125 | 126 | 127) res=ERROR ;;
+	*) if [ "$got" = "$want" ]; then res=PASS; else res=FAIL; fi ;;
+	esac
+	case "$res" in
+	PASS) PASS=$((PASS + 1)) ;;
+	FAIL) FAIL=$((FAIL + 1)) ;;
+	ERROR) ERROR=$((ERROR + 1)) ;;
+	esac
+	printf '%-5s %-58s want=%-4s got=%-4s exit=%-3d %3ds\n' "$res" "$name" "$want" "$got" "$rc" $((SECONDS - start))
+	if [ -n "$out" ]; then printf '%s\n' "$out" | tail -n "${TAIL:-6}" | sed 's/^/      | /'; fi
+	[ "$res" = PASS ]
+}
+
+summary() {
+	section "summary"
+	printf 'runtime=%s  PASS=%d  FAIL=%d  ERROR=%d  log=%s\n' "$RT" "$PASS" "$FAIL" "$ERROR" "$LOG"
+}
+
+# abort REASON: later checks depend on this step, so stop instead of reporting vacuous results.
+abort() {
+	printf '\nABORT: %s\n' "$*"
+	summary
+	exit 1
 }
 
 PENV=(-e "HTTP_PROXY=$PROXY_URL" -e "HTTPS_PROXY=$PROXY_URL" -e "http_proxy=$PROXY_URL"
@@ -120,7 +143,7 @@ cleanup() {
 	[ -n "$ids" ] && "$RT" rm -f $ids >/dev/null 2>&1
 	"$RT" rm -f "$PROXY" "$P-reattach" >/dev/null 2>&1
 	"$RT" network rm "$NET_TASK" "$NET_EGRESS" >/dev/null 2>&1
-	info "removed drydock-s4 containers and networks (images kept; remove with: $RT image rm $P-proxy:latest $P-dc:latest)"
+	info "removed drydock-s4 containers and networks (images kept; remove with: $RT image rm $PROXY_IMG $DC_IMG)"
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -146,17 +169,25 @@ for img in "$ALPINE_IMAGE" "$GO_IMAGE" "$NODE_IMAGE" "$PY_IMAGE" "$RUST_IMAGE" "
 	TAIL=1 check "pull $img" ok "$RT" pull -q "$img"
 done
 TAIL=3 check "build stub proxy image (default network)" ok \
-	"$RT" build -q -t "$P-proxy:latest" --build-arg "ALPINE_IMAGE=$ALPINE_IMAGE" \
+	"$RT" build -q -t "$PROXY_IMG" --build-arg "ALPINE_IMAGE=$ALPINE_IMAGE" \
 	-f "$HERE/proxy/Containerfile" "$HERE/proxy"
 check "create egress network (normal bridge)" ok "$RT" network create "$NET_EGRESS"
 check "create task network (--internal)" ok "$RT" network create --internal "$NET_TASK"
 check "task network reports internal=true" ok \
 	sh -c "$RT network inspect $NET_TASK --format '{{.Internal}}' | grep -qx true"
+check "default-network container has egress (apk/feature installs)" ok \
+	"$RT" run --rm "$ALPINE_IMAGE" wget -q -T 10 -O /dev/null https://example.com/ ||
+	abort "containers on the default network cannot start or reach the internet"
+"$RT" image exists "$PROXY_IMG" 2>/dev/null || "$RT" image inspect "$PROXY_IMG" >/dev/null 2>&1 ||
+	abort "proxy image was not built"
 check "start proxy on egress network" ok \
 	"$RT" run -d --name "$PROXY" --network "$NET_EGRESS" --security-opt no-new-privileges \
-	--label "$LABEL" "$P-proxy:latest"
-check "connect proxy to task network" ok "$RT" network connect "$NET_TASK" "$PROXY"
+	--label "$LABEL" "$PROXY_IMG"
+check "connect proxy to task network" ok "$RT" network connect "$NET_TASK" "$PROXY" ||
+	abort "proxy is not running on both networks"
 sleep 2
+check "task-network container starts" ok "$RT" "${TASK[@]}" "$ALPINE_IMAGE" true ||
+	abort "containers on the task network cannot start"
 
 if [ "$RT" = docker ]; then
 	GW=$("$RT" network inspect "$NET_EGRESS" --format '{{range .IPAM.Config}}{{.Gateway}}{{end}}' 2>/dev/null)
@@ -237,30 +268,36 @@ TAIL=4 check "cargo: cargo fetch (index.crates.io, static.crates.io)" ok \
 # ---------------------------------------------------------------------------------------------
 section "5. attach the task network after creation on the default network"
 R=$P-reattach
-check "create + start container on egress network" ok \
-	sh -c "$RT create --name $R --network $NET_EGRESS --label $LABEL $ALPINE_IMAGE sleep 600 >/dev/null && $RT start $R"
-check "before: direct egress works (as for feature installs)" ok \
-	"$RT" exec "$R" wget -q -T 10 -O /dev/null https://example.com/
-check "disconnect egress network" ok "$RT" network disconnect "$NET_EGRESS" "$R"
-check "connect task network" ok "$RT" network connect "$NET_TASK" "$R"
-check "after: direct egress fails" fail "$RT" exec "$R" wget -q -T 5 -O /dev/null https://example.com/
-check "after: external DNS fails" fail "$RT" exec "$R" nslookup -timeout=3 example.com
-check "after: allowlisted domain via proxy works" ok \
-	"$RT" exec -e "https_proxy=$PROXY_URL" "$R" wget -q -T 10 -O /dev/null \
-	https://proxy.golang.org/github.com/google/uuid/@v/list
+if check "create + start container on egress network" ok \
+	sh -c "$RT create --name $R --network $NET_EGRESS --label $LABEL $ALPINE_IMAGE sleep 600 >/dev/null && $RT start $R"; then
+	check "before: direct egress works (as for feature installs)" ok \
+		"$RT" exec "$R" wget -q -T 10 -O /dev/null https://example.com/
+	check "disconnect egress network" ok "$RT" network disconnect "$NET_EGRESS" "$R"
+	check "connect task network" ok "$RT" network connect "$NET_TASK" "$R"
+	check "after: direct egress fails" fail "$RT" exec "$R" wget -q -T 5 -O /dev/null https://example.com/
+	check "after: external DNS fails" fail "$RT" exec "$R" nslookup -timeout=3 example.com
+	check "after: allowlisted domain via proxy works" ok \
+		"$RT" exec -e "https_proxy=$PROXY_URL" "$R" wget -q -T 10 -O /dev/null \
+		https://proxy.golang.org/github.com/google/uuid/@v/list
+else
+	info "SKIP rest of section 5: the container did not start"
+fi
 
 # ---------------------------------------------------------------------------------------------
 section "6. compose service project on the task network"
 if "$RT" compose version >/dev/null 2>&1; then
-	TAIL=4 check "compose up -p $P (task network, no host ports)" ok \
-		"$RT" compose -p "$P" -f "$HERE/compose.yaml" up -d
-	sleep 3
-	check "task container reaches service by name (redis PING)" ok \
-		"$RT" "${TASK[@]}" "$ALPINE_IMAGE" sh -c 'printf "PING\r\n" | nc -w 3 redis 6379 | grep -q PONG'
-	check "service has no direct egress" fail \
-		"$RT" compose -p "$P" -f "$HERE/compose.yaml" exec -T redis wget -q -T 5 -O /dev/null https://example.com/
-	check "service publishes no host ports" ok \
-		sh -c "! $RT compose -p $P -f $HERE/compose.yaml ps --format '{{.Ports}}' | grep -q -- '->'"
+	if TAIL=4 check "compose up -p $P (task network, no host ports)" ok \
+		"$RT" compose -p "$P" -f "$HERE/compose.yaml" up -d; then
+		sleep 3
+		check "task container reaches service by name (redis PING)" ok \
+			"$RT" "${TASK[@]}" "$ALPINE_IMAGE" sh -c 'printf "PING\r\n" | nc -w 3 redis 6379 | grep -q PONG'
+		check "service has no direct egress" fail \
+			"$RT" compose -p "$P" -f "$HERE/compose.yaml" exec -T redis wget -q -T 5 -O /dev/null https://example.com/
+		check "service publishes no host ports" ok \
+			sh -c "! $RT compose -p $P -f $HERE/compose.yaml ps --format '{{.Ports}}' | grep -q -- '->'"
+	else
+		info "SKIP rest of section 6: compose up failed"
+	fi
 	"$RT" compose -p "$P" -f "$HERE/compose.yaml" down -v >/dev/null 2>&1
 else
 	info "SKIP: '$RT compose' not available"
@@ -275,7 +312,7 @@ if command -v "$DEVCONTAINER" >/dev/null 2>&1; then
 	cat >"$OVR" <<EOF
 {
   "name": "drydock-s4",
-  "image": "$P-dc:latest",
+  "image": "$DC_IMG",
   "remoteUser": "vscode",
   "updateRemoteUserUID": true,
   "runArgs": ["--network=$NET_TASK", "--security-opt=no-new-privileges"],
@@ -286,19 +323,23 @@ if command -v "$DEVCONTAINER" >/dev/null 2>&1; then
   }
 }
 EOF
-	TAIL=8 check "devcontainer build --additional-features (default network)" ok \
-		"$DEVCONTAINER" build --workspace-folder "$WS" --docker-path "$RT" --image-name "$P-dc:latest" \
-		--additional-features '{"ghcr.io/devcontainers/features/node:1":{"version":"24"}}'
-	TAIL=8 check "devcontainer up --override-config (task network)" ok \
-		"$DEVCONTAINER" up "${DC[@]}" --override-config "$OVR" --remove-existing-container
-	check "exec: injected feature present (node), user is not root" ok \
-		"$DEVCONTAINER" exec "${DC[@]}" sh -c 'node --version && id && test "$(id -u)" != 0'
-	check "exec: workspace is writable by the remote user" ok \
-		"$DEVCONTAINER" exec "${DC[@]}" sh -c 'touch .s4-write-test && rm .s4-write-test && ls -ld .'
-	check "exec: direct egress fails" fail \
-		"$DEVCONTAINER" exec "${DC[@]}" curl --noproxy '*' -sS -m 5 -o /dev/null https://example.com/
-	check "exec: allowlisted domain via proxy works" ok \
-		"$DEVCONTAINER" exec "${DC[@]}" curl -sS -m 10 -o /dev/null https://registry.npmjs.org/is-number
+	if ! TAIL=8 check "devcontainer build --additional-features (default network)" ok \
+		"$DEVCONTAINER" build --workspace-folder "$WS" --docker-path "$RT" --image-name "$DC_IMG" \
+		--additional-features '{"ghcr.io/devcontainers/features/node:1":{"version":"24"}}'; then
+		info "SKIP rest of section 7: build failed"
+	elif ! TAIL=8 check "devcontainer up --override-config (task network)" ok \
+		"$DEVCONTAINER" up "${DC[@]}" --override-config "$OVR" --remove-existing-container; then
+		info "SKIP rest of section 7: up failed"
+	else
+		check "exec: injected feature present (node), user is not root" ok \
+			"$DEVCONTAINER" exec "${DC[@]}" sh -c 'node --version && id && test "$(id -u)" != 0'
+		check "exec: workspace is writable by the remote user" ok \
+			"$DEVCONTAINER" exec "${DC[@]}" sh -c 'touch .s4-write-test && rm .s4-write-test && ls -ld .'
+		check "exec: direct egress fails" fail \
+			"$DEVCONTAINER" exec "${DC[@]}" curl --noproxy '*' -sS -m 5 -o /dev/null https://example.com/
+		check "exec: allowlisted domain via proxy works" ok \
+			"$DEVCONTAINER" exec "${DC[@]}" curl -sS -m 10 -o /dev/null https://registry.npmjs.org/is-number
+	fi
 else
 	info "SKIP: devcontainer CLI not found. Install: npm i -g @devcontainers/cli@0.93.0 (or set DEVCONTAINER)"
 fi
@@ -307,5 +348,4 @@ fi
 section "proxy log (last 30 lines)"
 "$RT" logs --tail 30 "$PROXY" 2>&1
 
-section "summary"
-printf 'runtime=%s  PASS=%d  FAIL=%d  log=%s\n' "$RT" "$PASS" "$FAIL" "$LOG"
+summary
