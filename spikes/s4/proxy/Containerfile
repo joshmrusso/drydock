@@ -1,0 +1,10 @@
+# Stub egress proxy for spike S4. Allows a domain allowlist only (no method or path rules: those
+# are the real M2 proxy's job). Built on the default network, then attached to the task network.
+ARG ALPINE_IMAGE=docker.io/library/alpine:3.22
+FROM ${ALPINE_IMAGE}
+RUN apk add --no-cache tinyproxy
+COPY tinyproxy.conf /etc/tinyproxy/tinyproxy.conf
+COPY filter /etc/tinyproxy/filter
+USER tinyproxy
+EXPOSE 8888
+CMD ["tinyproxy", "-d", "-c", "/etc/tinyproxy/tinyproxy.conf"]

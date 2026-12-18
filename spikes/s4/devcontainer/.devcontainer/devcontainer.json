@@ -1,0 +1,8 @@
+// Spike S4: a plain repo devcontainer. run.sh builds it on the default network with an extra
+// feature injected (--additional-features), then starts it on the task network via
+// --override-config.
+{
+  "name": "drydock-s4",
+  "image": "mcr.microsoft.com/devcontainers/base:debian",
+  "remoteUser": "vscode"
+}

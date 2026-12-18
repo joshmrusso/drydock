@@ -1,0 +1,11 @@
+# Spike S4: a service project joined to the task network only, with no host ports (spec C2.4).
+# Run as its own project: <rt> compose -p drydock-s4 -f compose.yaml up -d
+services:
+  redis:
+    image: ${REDIS_IMAGE:-docker.io/library/redis:7-alpine}
+    networks: [task]
+    security_opt: ["no-new-privileges:true"]
+networks:
+  task:
+    name: drydock-s4-task
+    external: true
