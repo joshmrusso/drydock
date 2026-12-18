@@ -42,8 +42,11 @@
   - With an **API key** (Console, billed per token), a host proxy that adds the key **is
     allowed**: this is the documented LLM-gateway pattern. Then the container holds only a
     per-task placeholder token, and bare mode works.
-  - **Owner decision:** subscription (token in the container, flat cost, usage limits) or API
-    key (no credential in the container, per-token cost). The two can be mixed per role.
+  - **Owner decision (2026-12-18): subscription.** The `setup-token` OAuth token goes in the task
+    container, under the C2.5 mitigations, and is recorded as an accepted risk. The owner expects
+    to run 1–2 Claude agents at a time, so `claude-code` `max_concurrent` should default to **2**,
+    not 3. An API key through the host proxy remains possible later as a fallback candidate per
+    role.
 - **Install:** Drydock downloads the pinned binary on the host, verifies it, and copies it into
   the image through its own local devcontainer feature. **Pin 2.1.345** (the current `stable`),
   or 2.1.348+ if Drydock wants the `usage_limit` field on retry events (finding 5). The official
@@ -225,9 +228,10 @@
     work:** within the documented permissions. Record it as the C2.5 accepted risk.
   - **An API key injected by the host proxy:** allowed. The container then holds no Anthropic
     credential.
-  - **Owner decision:** 3 concurrent unattended agents (`max_concurrent: 3`) on a subscription
-    may stretch "ordinary, individual usage". The terms don't say where the line is. The safe
-    reading is that heavy unattended volume belongs on an API key.
+  - **Usage volume:** 3 concurrent unattended agents on a subscription may stretch "ordinary,
+    individual usage", and the terms don't say where the line is. **Decided (2026-12-18):**
+    subscription, with 1–2 agents at a time (`max_concurrent: 2`). If heavy unattended volume
+    becomes normal, move that load to an API key.
 
 ### 5. stream-json event shapes (docs, `headless` and `agent-sdk/typescript`; unverified)
 
