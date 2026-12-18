@@ -13,7 +13,7 @@
 #   - devcontainer CLI: build with --additional-features, then up on the task network
 #
 # Every result line is PASS (matched the expectation) or FAIL. Output is written to
-# spikes/s4/out/<runtime>.log with private IPs, $HOME and the host name masked.
+# spikes/s4/out/<runtime>.log with private IPs, $HOME, the host name and path-embedded user name masked.
 # Everything it creates is named drydock-s4-* and removed at the end (images are kept).
 set -uo pipefail
 
@@ -27,6 +27,17 @@ command -v "$RT" >/dev/null || {
 	echo "$RT not found on PATH" >&2
 	exit 2
 }
+
+# Preflight: without a reachable engine every "want=fail" check would pass vacuously.
+if ! "$RT" info >/dev/null 2>&1; then
+	echo "$RT cannot reach its engine:" >&2
+	"$RT" info 2>&1 | grep -i -m1 -E 'error|denied|cannot|refused' >&2
+	if [ "$RT" = docker ]; then
+		echo "For rootless Docker: export DOCKER_HOST=unix://\$XDG_RUNTIME_DIR/docker.sock (see spikes/s4/README.md)." >&2
+		echo "DOCKER_HOST is currently: ${DOCKER_HOST:-<unset>}" >&2
+	fi
+	exit 2
+fi
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-$HERE/out}
@@ -51,14 +62,17 @@ PROXY_URL=http://$PROXY:8888
 LABEL=drydock.spike=s4
 
 redact() {
-	local host
+	local host user
 	host=$(hostname 2>/dev/null || true)
+	user=$(id -un 2>/dev/null || true)
 	local args=(-E
 		-e 's/\b10(\.[0-9]{1,3}){3}\b/<private-ip>/g'
 		-e 's/\b192\.168(\.[0-9]{1,3}){2}\b/<private-ip>/g'
 		-e 's/\b172\.(1[6-9]|2[0-9]|3[01])(\.[0-9]{1,3}){2}\b/<private-ip>/g'
 		-e "s#${HOME}#~#g")
 	[ "${#host}" -ge 3 ] && args+=(-e "s/\\b${host}\\b/<host>/g")
+	# The user name only where it is part of a path or temp-dir name (e.g. devcontainercli-<user>).
+	[ -n "$user" ] && args+=(-e "s#([/-])${user}\\b#\\1<user>#g")
 	sed -u "${args[@]}"
 }
 exec > >(redact | tee "$LOG") 2>&1
