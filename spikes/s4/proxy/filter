@@ -1,0 +1,7 @@
+^proxy\.golang\.org$
+^sum\.golang\.org$
+^registry\.npmjs\.org$
+^pypi\.org$
+^files\.pythonhosted\.org$
+^index\.crates\.io$
+^static\.crates\.io$
