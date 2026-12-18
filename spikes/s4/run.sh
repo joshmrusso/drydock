@@ -60,10 +60,14 @@ NET_EGRESS=$P-egress
 PROXY=$P-proxy
 PROXY_URL=http://$PROXY:8888
 LABEL=drydock.spike=s4
+# The dev container gets its own label: devcontainer --id-label must match only that container
+# (with the shared label, --remove-existing-container removed the proxy).
+DC_LABEL=drydock.s4.devcontainer=1
 # Podman stores local builds as localhost/<name>; a bare short name would be looked up remotely.
 LOCAL=
 [ "$RT" = podman ] && LOCAL=localhost/
 PROXY_IMG=${LOCAL}$P-proxy:latest
+CLIENT_IMG=${LOCAL}$P-client:latest
 DC_IMG=${LOCAL}$P-dc:latest
 
 redact() {
@@ -77,9 +81,12 @@ redact() {
 		-e "s#${HOME}#~#g")
 	[ "${#host}" -ge 3 ] && args+=(-e "s/\\b${host}\\b/<host>/g")
 	# The user name where tools embed it in paths (home dirs, devcontainercli-<user> temp dirs).
-	[ -n "$user" ] && args+=(-e "s#/home/${user}\\b#/home/<user>#g" -e "s#devcontainercli-${user}\\b#devcontainercli-<user>#g")
+	[ -n "$user" ] && args+=(-e "s#/home/${user}\\b#/home/<user>#g" -e "s#devcontainercli-${user}\\b#devcontainercli-<user>#g"
+		-e "s#\\(${user}\\)#(<user>)#g")
 	sed -u "${args[@]}"
 }
+FULL=$OUT/$RT.full.log
+: >"$FULL"
 exec > >(redact | tee "$LOG") 2>&1
 
 PASS=0
@@ -110,12 +117,13 @@ check() {
 	esac
 	printf '%-5s %-58s want=%-4s got=%-4s exit=%-3d %3ds\n' "$res" "$name" "$want" "$got" "$rc" $((SECONDS - start))
 	if [ -n "$out" ]; then printf '%s\n' "$out" | tail -n "${TAIL:-6}" | sed 's/^/      | /'; fi
+	{ printf '### %s %s (exit %d)\n' "$res" "$name" "$rc"; printf '%s\n\n' "$out"; } | redact >>"$FULL"
 	[ "$res" = PASS ]
 }
 
 summary() {
 	section "summary"
-	printf 'runtime=%s  PASS=%d  FAIL=%d  ERROR=%d  log=%s\n' "$RT" "$PASS" "$FAIL" "$ERROR" "$LOG"
+	printf 'runtime=%s  PASS=%d  FAIL=%d  ERROR=%d  log=%s  full output=%s\n' "$RT" "$PASS" "$FAIL" "$ERROR" "$LOG" "$FULL"
 }
 
 # abort REASON: later checks depend on this step, so stop instead of reporting vacuous results.
@@ -138,12 +146,12 @@ cleanup() {
 		"$RT" compose -p "$P" -f "$HERE/compose.yaml" down -v >/dev/null 2>&1
 	fi
 	local ids
-	ids=$("$RT" ps -aq --filter "label=$LABEL" 2>/dev/null)
+	ids=$({ "$RT" ps -aq --filter "label=$LABEL"; "$RT" ps -aq --filter "label=$DC_LABEL"; } 2>/dev/null)
 	# shellcheck disable=SC2086
 	[ -n "$ids" ] && "$RT" rm -f $ids >/dev/null 2>&1
 	"$RT" rm -f "$PROXY" "$P-reattach" >/dev/null 2>&1
 	"$RT" network rm "$NET_TASK" "$NET_EGRESS" >/dev/null 2>&1
-	info "removed drydock-s4 containers and networks (images kept; remove with: $RT image rm $PROXY_IMG $DC_IMG)"
+	info "removed drydock-s4 containers and networks (images kept; remove with: $RT image rm $PROXY_IMG $CLIENT_IMG $DC_IMG)"
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -171,6 +179,9 @@ done
 TAIL=3 check "build stub proxy image (default network)" ok \
 	"$RT" build -q -t "$PROXY_IMG" --build-arg "ALPINE_IMAGE=$ALPINE_IMAGE" \
 	-f "$HERE/proxy/Containerfile" "$HERE/proxy"
+TAIL=3 check "build test client image (alpine + curl)" ok \
+	"$RT" build -q -t "$CLIENT_IMG" --build-arg "ALPINE_IMAGE=$ALPINE_IMAGE" \
+	-f "$HERE/client/Containerfile" "$HERE/client"
 check "create egress network (normal bridge)" ok "$RT" network create "$NET_EGRESS"
 check "create task network (--internal)" ok "$RT" network create --internal "$NET_TASK"
 check "task network reports internal=true" ok \
@@ -180,13 +191,14 @@ check "default-network container has egress (apk/feature installs)" ok \
 	abort "containers on the default network cannot start or reach the internet"
 "$RT" image exists "$PROXY_IMG" 2>/dev/null || "$RT" image inspect "$PROXY_IMG" >/dev/null 2>&1 ||
 	abort "proxy image was not built"
+"$RT" image inspect "$CLIENT_IMG" >/dev/null 2>&1 || abort "client image was not built"
 check "start proxy on egress network" ok \
 	"$RT" run -d --name "$PROXY" --network "$NET_EGRESS" --security-opt no-new-privileges \
 	--label "$LABEL" "$PROXY_IMG"
 check "connect proxy to task network" ok "$RT" network connect "$NET_TASK" "$PROXY" ||
 	abort "proxy is not running on both networks"
 sleep 2
-check "task-network container starts" ok "$RT" "${TASK[@]}" "$ALPINE_IMAGE" true ||
+check "task-network container starts" ok "$RT" "${TASK[@]}" "$CLIENT_IMG" true ||
 	abort "containers on the task network cannot start"
 
 if [ "$RT" = docker ]; then
@@ -204,44 +216,47 @@ reach() {
 
 # ---------------------------------------------------------------------------------------------
 section "2. isolation (task network, no proxy env)"
+C=$CLIENT_IMG
 check "runs as uid 1000 with NoNewPrivs=1" ok \
-	"$RT" "${TASK[@]}" "$ALPINE_IMAGE" sh -c 'id; grep NoNewPrivs /proc/self/status; test "$(id -u)" = 1000 && grep -q "NoNewPrivs:[[:space:]]*1" /proc/self/status'
-TAIL=10 check "show resolv.conf, hosts and routes" ok \
-	"$RT" "${TASK[@]}" "$ALPINE_IMAGE" sh -c 'cat /etc/resolv.conf; echo; cat /etc/hosts; echo; ip route'
-check "external DNS name does not resolve" fail \
-	"$RT" "${TASK[@]}" "$ALPINE_IMAGE" nslookup -timeout=3 example.com
-check "proxy container name resolves (internal DNS)" ok \
-	"$RT" "${TASK[@]}" "$ALPINE_IMAGE" nslookup -timeout=3 "$PROXY"
+	"$RT" "${TASK[@]}" "$C" sh -c 'id; grep NoNewPrivs /proc/self/status; test "$(id -u)" = 1000 && grep -q "NoNewPrivs:[[:space:]]*1" /proc/self/status'
+TAIL=12 check "show resolv.conf, hosts and routes" ok \
+	"$RT" "${TASK[@]}" "$C" sh -c 'cat /etc/resolv.conf; echo; cat /etc/hosts; echo; ip route'
+check "external DNS name does not resolve (getent)" fail "$RT" "${TASK[@]}" "$C" getent hosts example.com
+check "proxy container name resolves (getent)" ok "$RT" "${TASK[@]}" "$C" getent hosts "$PROXY"
 check "direct HTTPS to a domain fails" fail \
-	"$RT" "${TASK[@]}" "$ALPINE_IMAGE" wget -q -T 5 -O /dev/null https://example.com/
+	"$RT" "${TASK[@]}" "$C" curl -sS -m 5 -o /dev/null https://example.com/
 check "direct HTTP to a raw public IP fails" fail \
-	"$RT" "${TASK[@]}" "$ALPINE_IMAGE" wget -q -T 5 -O /dev/null http://1.1.1.1/
+	"$RT" "${TASK[@]}" "$C" curl -sS -m 5 -o /dev/null http://1.1.1.1/
 check "cloud metadata IP unreachable" fail \
-	"$RT" "${TASK[@]}" "$ALPINE_IMAGE" sh -c "$(reach 169.254.169.254 80)"
+	"$RT" "${TASK[@]}" "$C" sh -c "$(reach 169.254.169.254 80)"
 if [ -n "${GW:-}" ]; then
 	check "host via egress gateway IP unreachable (port 22)" fail \
-		"$RT" "${TASK[@]}" "$ALPINE_IMAGE" sh -c "$(reach "$GW" 22)"
+		"$RT" "${TASK[@]}" "$C" sh -c "$(reach "$GW" 22)"
 fi
 # The runtimes' built-in host aliases (fixed names, not LAN hosts).
 HOST_ALIASES="host.docker.internal host.containers.internal" # gitleaks:allow
 for h in $HOST_ALIASES; do
-	check "$h unreachable" fail "$RT" "${TASK[@]}" "$ALPINE_IMAGE" sh -c "$(reach "$h" 22)"
+	check "$h unreachable" fail "$RT" "${TASK[@]}" "$C" sh -c "$(reach "$h" 22)"
 done
 
 # ---------------------------------------------------------------------------------------------
-section "3. stub proxy (task network, proxy env)"
-check "allowlisted domain over CONNECT (proxy.golang.org)" ok \
-	"$RT" "${TASK[@]}" "${PENV[@]}" "$ALPINE_IMAGE" \
-	wget -q -T 10 -O /dev/null https://proxy.golang.org/github.com/google/uuid/@v/list
-check "non-allowlisted domain refused (example.com)" fail \
-	"$RT" "${TASK[@]}" "${PENV[@]}" "$ALPINE_IMAGE" wget -q -T 10 -O /dev/null https://example.com/
-check "raw IP over CONNECT refused (1.1.1.1:443)" fail \
-	"$RT" "${TASK[@]}" "${PENV[@]}" "$ALPINE_IMAGE" wget -q -T 10 -O /dev/null https://1.1.1.1/
-check "raw IP absolute-URI refused (http://1.1.1.1)" fail \
-	"$RT" "${TASK[@]}" "${PENV[@]}" "$ALPINE_IMAGE" wget -q -T 10 -O /dev/null http://1.1.1.1/
+section "3. stub proxy (task network, explicit curl -x)"
+# refused URL: exits 1 only when the proxy itself answered 403 (to CONNECT or to the request).
+refused() {
+	printf 'r=$(curl -sS -m 10 -o /dev/null -w "http=%%{http_code} connect=%%{http_connect}" -x %s "%s" 2>&1); echo "$r"; case "$r" in *403*) exit 1;; *) exit 0;; esac' "$PROXY_URL" "$1"
+}
+check "allowlisted domain over CONNECT (https)" ok \
+	"$RT" "${TASK[@]}" "$C" curl -sS -f -m 15 -o /dev/null -x "$PROXY_URL" \
+	https://proxy.golang.org/github.com/google/uuid/@v/list
+check "allowlisted domain, absolute-URI (plain http)" ok \
+	"$RT" "${TASK[@]}" "$C" curl -sS -f -m 15 -o /dev/null -x "$PROXY_URL" \
+	http://proxy.golang.org/github.com/google/uuid/@v/list
+check "other domain over CONNECT: proxy answers 403" fail "$RT" "${TASK[@]}" "$C" sh -c "$(refused https://example.com/)"
+check "other domain, absolute-URI: proxy answers 403" fail "$RT" "${TASK[@]}" "$C" sh -c "$(refused http://example.com/)"
+check "raw IP over CONNECT (1.1.1.1:443): proxy answers 403" fail "$RT" "${TASK[@]}" "$C" sh -c "$(refused https://1.1.1.1/)"
+check "raw IP absolute-URI (http://1.1.1.1): proxy answers 403" fail "$RT" "${TASK[@]}" "$C" sh -c "$(refused http://1.1.1.1/)"
 if [ -n "${GW:-}" ]; then
-	check "host gateway via proxy refused" fail \
-		"$RT" "${TASK[@]}" "${PENV[@]}" "$ALPINE_IMAGE" wget -q -T 10 -O /dev/null "http://$GW:22/"
+	check "host gateway via proxy: proxy answers 403" fail "$RT" "${TASK[@]}" "$C" sh -c "$(refused "http://$GW:22/")"
 fi
 info "method and path rules (GET/HEAD only on registries, publish paths blocked) are not in the stub: M2 proxy"
 
@@ -269,15 +284,15 @@ TAIL=4 check "cargo: cargo fetch (index.crates.io, static.crates.io)" ok \
 section "5. attach the task network after creation on the default network"
 R=$P-reattach
 if check "create + start container on egress network" ok \
-	sh -c "$RT create --name $R --network $NET_EGRESS --label $LABEL $ALPINE_IMAGE sleep 600 >/dev/null && $RT start $R"; then
+	sh -c "$RT create --name $R --network $NET_EGRESS --label $LABEL $CLIENT_IMG sleep 600 >/dev/null && $RT start $R"; then
 	check "before: direct egress works (as for feature installs)" ok \
-		"$RT" exec "$R" wget -q -T 10 -O /dev/null https://example.com/
+		"$RT" exec "$R" curl -sS -f -m 10 -o /dev/null https://example.com/
 	check "disconnect egress network" ok "$RT" network disconnect "$NET_EGRESS" "$R"
 	check "connect task network" ok "$RT" network connect "$NET_TASK" "$R"
-	check "after: direct egress fails" fail "$RT" exec "$R" wget -q -T 5 -O /dev/null https://example.com/
-	check "after: external DNS fails" fail "$RT" exec "$R" nslookup -timeout=3 example.com
+	check "after: direct egress fails" fail "$RT" exec "$R" curl -sS -m 5 -o /dev/null https://example.com/
+	check "after: external DNS fails" fail "$RT" exec "$R" getent hosts example.com
 	check "after: allowlisted domain via proxy works" ok \
-		"$RT" exec -e "https_proxy=$PROXY_URL" "$R" wget -q -T 10 -O /dev/null \
+		"$RT" exec "$R" curl -sS -f -m 15 -o /dev/null -x "$PROXY_URL" \
 		https://proxy.golang.org/github.com/google/uuid/@v/list
 else
 	info "SKIP rest of section 5: the container did not start"
@@ -290,7 +305,7 @@ if "$RT" compose version >/dev/null 2>&1; then
 		"$RT" compose -p "$P" -f "$HERE/compose.yaml" up -d; then
 		sleep 3
 		check "task container reaches service by name (redis PING)" ok \
-			"$RT" "${TASK[@]}" "$ALPINE_IMAGE" sh -c 'printf "PING\r\n" | nc -w 3 redis 6379 | grep -q PONG'
+			"$RT" "${TASK[@]}" "$CLIENT_IMG" sh -c 'printf "PING\r\n" | nc -w 3 redis 6379 | grep -q PONG'
 		check "service has no direct egress" fail \
 			"$RT" compose -p "$P" -f "$HERE/compose.yaml" exec -T redis wget -q -T 5 -O /dev/null https://example.com/
 		check "service publishes no host ports" ok \
@@ -304,10 +319,14 @@ else
 fi
 
 # ---------------------------------------------------------------------------------------------
+section "proxy log (last 30 lines)"
+"$RT" logs --tail 30 "$PROXY" 2>&1
+
+# ---------------------------------------------------------------------------------------------
 section "7. devcontainer CLI: build with injected features, then up on the task network"
 if command -v "$DEVCONTAINER" >/dev/null 2>&1; then
 	WS=$HERE/devcontainer
-	DC=(--workspace-folder "$WS" --docker-path "$RT" --id-label "$LABEL")
+	DC=(--workspace-folder "$WS" --docker-path "$RT" --id-label "$DC_LABEL")
 	OVR=$OUT/override.json
 	cat >"$OVR" <<EOF
 {
@@ -344,8 +363,5 @@ else
 	info "SKIP: devcontainer CLI not found. Install: npm i -g @devcontainers/cli@0.93.0 (or set DEVCONTAINER)"
 fi
 
-# ---------------------------------------------------------------------------------------------
-section "proxy log (last 30 lines)"
-"$RT" logs --tail 30 "$PROXY" 2>&1
 
 summary

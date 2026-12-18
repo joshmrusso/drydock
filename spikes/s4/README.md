@@ -10,7 +10,7 @@ Docker or Podman, so it can't run in the dev container. Findings go in
 |---|---|
 | 1. setup | pull images, build the stub proxy on the default network, create an egress bridge and an `--internal` task network, attach the proxy to both |
 | 2. isolation | non-root with `no-new-privileges`; no external DNS; no direct or raw-IP egress; cloud metadata, the host gateway and `host.{docker,containers}.internal` unreachable |
-| 3. stub proxy | an allowlisted domain passes over CONNECT; other domains, raw IPs and the host gateway are refused |
+| 3. stub proxy | with `curl -x`: an allowlisted domain passes over CONNECT and as an absolute URI; for other domains, raw IPs and the host gateway the proxy itself answers 403 |
 | 4. package managers | `go mod tidy`, `npm ci --ignore-scripts`, Node `fetch()` with `NODE_USE_ENV_PROXY`, `pip download`, `cargo fetch`, all through the proxy |
 | 5. attach after create | a container made on the default network (as for image and feature builds) moves to the task network and loses direct egress |
 | 6. compose | a service project (`-p drydock-s4`) on the task network: reachable by name, no egress, no host ports |
@@ -27,7 +27,7 @@ spikes/s4/run.sh podman     # Podman (rootless by default)
 ```
 
 Each run takes a few minutes, most of it pulling images the first time. It writes
-`spikes/s4/out/<runtime>.log` (git-ignored) with RFC 1918 IPs, `$HOME` and the host name masked.
+`spikes/s4/out/<runtime>.log`, plus every check's full output in `<runtime>.full.log` (both git-ignored), with RFC 1918 IPs, `$HOME` and the host name masked.
 Read the log before sharing it. Everything it creates is named `drydock-s4-*` and removed at the
 end; images are kept.
 

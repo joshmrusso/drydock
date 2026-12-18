@@ -1,0 +1,5 @@
+# Spike S4 test client: alpine plus curl. busybox wget can't be used for proxy tests: it sends
+# "GET https://..." to the proxy instead of CONNECT, and it ignores https_proxy.
+ARG ALPINE_IMAGE=docker.io/library/alpine:3.22
+FROM ${ALPINE_IMAGE}
+RUN apk add --no-cache curl
