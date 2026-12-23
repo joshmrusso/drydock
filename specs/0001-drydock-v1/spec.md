@@ -1,6 +1,8 @@
 # 0001 — Drydock v1
 
 - **Status:** approved 2026-12-16 (round 1 findings applied; see `reviews/round-1.md`)
+- **Amended:** 2026-12-21, with the M2 task breakdown (findings from spikes S2 and S4; see
+  "Amendments" under Decisions). Approved when the owner merges that PR.
 - **Risk:** high (Drydock merges code, including into its own repo)
 - **Approval:** human (owner)
 - **Name:** Drydock (check USPTO/EUIPO, GitHub and package registries before publishing)
@@ -155,8 +157,18 @@ a sandbox container.
   - `network_mode` / `pid` / `ipc: host`
   - docker socket mounts, and bind mounts outside the task clone
   - `runArgs` outside an allowlist
-- Containers run with `no-new-privileges`, as a non-root user. They run under rootless Docker or
-  Podman; spike S4 picks which.
+- The devcontainer CLI also merges in metadata from features and image labels, so validating the
+  files isn't enough: after start, Drydock inspects the container and destroys it if its
+  privileges, mounts or networks differ from what it asked for.
+- Containers run with `no-new-privileges`, as a non-root user, under **rootless Podman** (spike S4).
+  Drydock runs as a dedicated unprivileged `drydock` host user with lingering enabled, because the
+  devcontainer CLI maps the container user to the host user that runs Podman (`--userns=keep-id`).
+  - Host requirements: `/dev/net/tun`, subordinate IDs, netavark and aardvark-dns, and the user
+    `podman.socket` (for compose; never mounted into a container).
+  - The devcontainer CLI turns off SELinux labelling (`label=disable`), which weakens isolation on
+    a host that uses SELinux.
+  - Every task container has the unique label `drydock.task=<task-id>`, and the CLI always gets the
+    clone root as its workspace folder.
 - Drydock injects its own tooling: `--additional-features` with a **pinned** Claude Code install
   (and opencode if enabled), plus a read-only static `drydock` binary at `/opt/drydock/bin`.
   `DISABLE_AUTOUPDATER=1` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` are set.
@@ -164,16 +176,22 @@ a sandbox container.
 **C2.3 Network topology and egress**
 - Image builds and feature installs run on the default network **before** the task network is
   attached.
-- Each task gets a docker network `drydock-<task>` created with `--internal`. The
-  `drydock-egress` proxy container joins every task network and one normal bridge. The
-  devcontainer and the compose project join only the task network.
-- The proxy handles CONNECT and absolute-URI HTTP. It allows by **domain + method (+ path
-  prefix)**:
-  - Package registries: GET/HEAD only.
-  - Publish/upload paths and GitHub write APIs: always blocked.
-  - Inference endpoints: allowed.
-- Containers have no DNS resolver; hostnames are resolved only by the proxy. Raw-IP destinations
-  are refused.
+- Each task gets a network `drydock-<task>` created with `--internal`, and its own egress proxy
+  container, which joins that network and one normal bridge. One proxy per task keeps each task's
+  allowlist and log separate. The devcontainer and the compose project join only the task network.
+- The proxy handles CONNECT and absolute-URI HTTP, and allows by **domain and port**, default deny.
+  It doesn't terminate TLS, so it can't see the method or path of an HTTPS request. Therefore:
+  - **A domain that accepts uploads or other writes from any account is never allowlisted.** That
+    rules out GitHub, `upload.pypi.org`, `crates.io` and `registry.npmjs.org` (npm publishes to the
+    domain it installs from). Config that lists one is an error.
+  - Read-only registry domains are allowed per preset: `proxy.golang.org` and `sum.golang.org`;
+    `pypi.org` and `files.pythonhosted.org`; `index.crates.io` and `static.crates.io`.
+  - Inference endpoints are the exception: writes are their purpose. See C2.5 for the risk.
+  - **TLS termination** with method and path rules is needed before the first npm repo is opted in,
+    and is reconsidered before auto-merge starts (M4).
+- Containers resolve only container names on the task network; external names resolve only in the
+  proxy. The proxy refuses raw-IP destinations, and names that resolve to a private, loopback or
+  link-local address.
 - Env set: `HTTP(S)_PROXY`, lower-case variants, `NODE_USE_ENV_PROXY=1`, and
   `NO_PROXY=<compose services>,localhost`.
 - Blocked requests are recorded as events (deduplicated per repo + domain + 10 min).
@@ -188,16 +206,18 @@ a sandbox container.
 
 **C2.5 Credentials**
 - The task container has **no GitHub or Telegram credentials, ever**.
-- Model credentials: the goal is none in the container. A host-side **model proxy** adds the
-  credentials to inference requests (the LiteLLM key; the Claude credential if S2 shows this works
-  with the official binary and the subscription terms).
-- If S2 shows the Claude OAuth token must sit in the container, that is accepted, with these
+- **The Claude subscription token sits in the container.** Anthropic's terms forbid a proxy that
+  adds it (spike S2), so this is an accepted risk, decided by the owner on 2026-12-18, with these
   mitigations:
-  - egress filtering by method and path
-  - no DNS
+  - egress filtering by domain (C2.3). Known gap: an injected agent could still send data to
+    `api.anthropic.com` using an attacker's own API key.
+  - no external DNS
   - install scripts off by default (C6.6)
   - a token used only by Drydock and rotated with `drydock rotate-claude-token`
-  - recorded in `reviews/` as an accepted risk
+  - recorded in `reviews/accepted-risks.md`
+- Other model credentials never enter a container. `openai-compat` calls run on the host. A
+  `claude-code` run against LiteLLM needs a host-side **model proxy** that adds the key; that is
+  built only if S3 shows gateway mode works.
 - The Claude OAuth credential is never in a container whose `ANTHROPIC_BASE_URL` points anywhere
   other than Anthropic.
 
@@ -209,14 +229,17 @@ a sandbox container.
 
 ### C3. Providers and roles
 
-- **`claude-code`** (agentic): the exact invocation is decided in S2. The baseline is
-  `claude -p --output-format stream-json --verbose --model <m> --max-turns <n>
-  --permission-mode bypassPermissions` as a non-root user with a pinned CLI version. (Skipping
-  permissions is acceptable only because the container is the sandbox.)
+- **`claude-code`** (agentic): the exact invocation is in the S2 write-up (Summary). It is
+  `claude -p` with stream-json output, `--max-turns` and `--permission-mode bypassPermissions`, as a
+  non-root user with a pinned CLI version. (Skipping permissions is acceptable only because the
+  container is the sandbox.)
   - Drydock enforces wall-clock limits: SIGINT, then SIGKILL after a grace period.
-  - S2 decides between bare and non-bare mode, and how repo `.claude/` hooks and `.mcp.json` are
-    treated. By default they are ignored or refused, because they are untrusted input.
-- **`openai-compat`** (oneshot): any OpenAI-compatible endpoint (llama.cpp, vLLM, Ollama, or
+  - Subscription runs are non-bare, because `--bare` ignores the OAuth token. **The S2 lockdown
+    flags are mandatory:** without them a repo's `.claude/settings.json` can redirect the token to
+    its own host, and its `.mcp.json` servers start unprompted.
+  - Drydock passes the base branch's `AGENTS.md` / `CLAUDE.md` itself, and aborts the run if the
+    `system/init` event shows a different version, MCP servers or repo skills.
+- **`openai-compat`** (oneshot, so it can serve lenses but not the coder or fixer): any OpenAI-compatible endpoint (llama.cpp, vLLM, Ollama, or
   **LiteLLM**, which is just another named endpoint with no special-case code).
 - **`opencode`** (agentic, local models): **conditional on S3**. If S3 fails, it moves to v2.
 - **Running other models inside Claude Code:** a `claude-code` candidate with an `endpoint:`
@@ -224,11 +247,17 @@ a sandbox container.
   maps `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL` and the subagent model to
   LiteLLM aliases. **Experimental; Anthropic does not support it upstream.**
 - **Roles** list ordered `candidates`. The v1 strategy is `fallback`.
-- **Providers** have `max_concurrent` (claude-code default 3).
+- **Providers** have `max_concurrent` (claude-code default 2).
 - **Rate-limit and quota detection** (claude-code):
-  - Parse `system/api_retry` events.
-  - On `error=rate_limit` with a `usage_limit` (or after 3 consecutive rate-limit retries): stop
-    the run (SIGINT) and cool the provider down until `resets_at` (default 1 h).
+  - Run with `CLAUDE_CODE_MAX_RETRIES=3` and without the retry watchdog, so a limit ends the run
+    instead of stalling it.
+  - The provider is limited after a `rate_limit_event` with `status: "rejected"`, 3 consecutive
+    `system/api_retry` events with `error: "rate_limit"`, or a `result` with `is_error` and
+    `api_error_status` 429. Stop the run (SIGINT) and cool the provider down until `resetsAt`
+    (default 1 h).
+  - `rate_limit_event` also reports utilization per window. The scheduler (M3) can stop claiming
+    before a limit is hit.
+  - Judge a run by `is_error` and `terminal_reason`. A failed run can report `subtype: "success"`.
   - `openai-compat` cools down on 429/5xx/connection errors (default 5 min).
   - All candidates exhausted → the task goes to `needs_human`.
   - On a mid-task fallback, the task clone is reset to the task's base commit before the next
@@ -581,11 +610,10 @@ endpoints:
   local:      {base_url: http://models.lan:8000/v1, api_key_env: LOCAL_LLM_KEY}
   litellm:    {base_url: http://litellm.lan:4000/v1, api_key_env: LITELLM_DRYDOCK_KEY}
 providers:
-  claude-code: {version: "<pinned>", max_concurrent: 3}
+  claude-code: {version: "<pinned>", max_concurrent: 2}
 roles:
   planner:           {candidates: [{provider: claude-code, model: opus}]}
-  coder.default:     {candidates: [{provider: claude-code, model: sonnet},
-                                   {provider: openai-compat, endpoint: litellm, model: drydock-coder}]}
+  coder.default:     {candidates: [{provider: claude-code, model: sonnet}]}   # agentic only; opencode after S3
   reviewer.intent:   {candidates: [{provider: claude-code, model: opus}]}
   reviewer.security: {candidates: [{provider: openai-compat, endpoint: litellm, model: drydock-sec}]}
   reviewer.verifier: {candidates: [{provider: openai-compat, endpoint: local, model: local-big}]}
@@ -595,7 +623,7 @@ spec_review: {max_rounds: 2}
 lessons: {max_per_task: 5}
 small_fix: {max_lines: 80}
 burn_in: {low_risk_lgtm_count: 20}
-egress_default: [api.anthropic.com, models.lan, litellm.lan]   # + S2/S4 findings
+egress_default: [api.anthropic.com, platform.claude.com]   # presets add their registries (C2.3)
 telegram: {token_env: DRYDOCK_TG_TOKEN, owner_id_env: DRYDOCK_TG_OWNER, chat_id_env: DRYDOCK_TG_CHAT, quiet_hours: "22:00-07:00"}
 digest: {max_proposals: 5}
 probes: {security: "0 2 * * *", bugs: "0 3 * * 0", perf: "0 3 * * 0", ideas: "0 4 * * 0"}
@@ -619,15 +647,16 @@ merges by hand.
   here** (task 0001-03a, owner request 2026-12-17): gitleaks with the repo's `.gitleaks.toml`
   (default credential rules plus PII and infrastructure rules) runs in a local pre-push hook and in
   CI. In M5 the same scanner joins the C6 scanners stage for Drydock-run PRs.
-- **M2 Single task:** `drydock run <task>`:
-  - C2.1–C2.3 (log-only egress) and C2.5
+- **M2 Single task:** `drydock run <task>`, reading `tasks.yaml` directly (Beads arrives in M3):
+  - C2.1–C2.3 and C2.5. Egress is enforced; blocked requests are only logged
   - devcontainer validation
   - claude-code and openai-compat providers
   - coder and fixer
   - intent lens as `drydock/review`
   - PR via the App
-  - run log
+  - run log, as append-only JSONL behind an interface
 - **M3 Daemon:**
+  - SQLite for runtime state, and the run log moves into it
   - `drydock serve` with the state machine, scheduler, slots, weights and provider caps
   - fallback with rate-limit detection
   - budgets
@@ -695,8 +724,9 @@ merges by hand.
 - **AC-4** From a task container:
   - Requests to a domain outside the allowlist get a proxy 403.
   - Raw-IP connections and requests that ignore the proxy fail.
-  - DNS lookups fail.
-  - A PUT to a registry publish path is blocked.
+  - DNS lookups of external names fail.
+  - A PUT to a registry publish path is blocked (until TLS termination: because no domain with a
+    publish path can be allowlisted).
   - Each blocked attempt is recorded once per (repo, domain, 10 min).
 - **AC-5** The task container's environment, filesystem and sockets contain no GitHub or Telegram
   credentials. Checked: env vars matching `GH_|GITHUB_|ghs_|ghp_|github_pat_|DRYDOCK_TG`,
@@ -716,8 +746,8 @@ merges by hand.
   following, tested against a fake GitHub interface:
   - pushes `drydock/<task-id>` as the App identity
   - opens one PR
-  - writes a body with one line per AC id, holding that AC's `verify` command, its exit status and
-    an output excerpt
+  - writes a body with one line per AC id, holding the task's `verify` commands, their exit status
+    and an output excerpt
   - posts `drydock/checks` and `drydock/review`
 
   A separate, non-blocking smoke test runs against a sandbox GitHub repo.
@@ -805,7 +835,7 @@ merges by hand.
   Renovate PR containing non-manifest changes needs an LGTM. Drydock never pushes to a Renovate
   branch.
 - **AC-35** `drydock doctor` exits 1 when a required dependency is missing or misconfigured
-  (docker or podman, devcontainer CLI, App credentials, bd, claude in the container image, git
+  (rootless podman, devcontainer CLI, App credentials, bd, claude in the container image, git
   ≥ 2.40, configured endpoints). It exits 0 with warnings when only optional components are
   missing (opencode, LiteLLM).
 
@@ -854,4 +884,18 @@ merges by hand.
   stale-review dismissal, and owner bypass for pull requests only. Secret scanning and push
   protection are enabled.
 - Development of Drydock happens in the owner's sandboxed Claude container. Running Drydock itself
-  (M2+, which starts containers) needs a host with Docker or Podman; see the S4 decision.
+  (M2+, which starts containers) needs a host with rootless Podman (S4).
+
+### Amendments
+
+- **2026-12-21, with the M2 breakdown:**
+  - From S4: rootless Podman under a dedicated `drydock` user (C2.2), container-name-only DNS and
+    per-ecosystem registry domains (C2.3).
+  - From S2: subscription token in the container, `max_concurrent` 2 (both decided by the owner on
+    2026-12-18), the mandatory lockdown flags, and the new rate-limit signals (C2.5, C3).
+  - Domain-only egress with no writable domains, accepted by the owner for M2 on 2026-12-22
+    (C2.3, `reviews/accepted-risks.md`).
+  - One proxy per task (C2.3) and a JSONL run log until M3, both accepted by the owner on
+    2026-12-23. The proxy must not slow task startup noticeably (0001-27 measures it).
+  - Proposed in the breakdown: a check of the running container (C2.2).
+  - Corrected: `openai-compat` is oneshot, so it can't be a fallback for `coder.default`.
