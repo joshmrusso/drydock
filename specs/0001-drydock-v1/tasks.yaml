@@ -1,12 +1,12 @@
-# Tasks for spec 0001 (Drydock v1): milestones M0 and M1 only.
-# M2+ are decomposed once M1 has merged, so they can build on what M0/M1 actually produced.
-# Drydock doesn't exist yet: these tasks are run by hand (Claude Code sessions + manual PRs).
-# From M2 on, tasks are imported with `drydock tasks import` and dispatched.
+# Tasks for spec 0001 (Drydock v1): milestones M0, M1 and M2.
+# M3+ are decomposed once M2 has merged, so they can build on what M2 actually produced.
+# M2 tasks are run by hand (Claude Code sessions + manual PRs): `drydock run` doesn't exist until
+# 0001-37. From M3 on, tasks are imported with `drydock tasks import` and dispatched.
 
 scope:
   spec: specs/0001-drydock-v1
-  milestones: [M0, M1]
-  acceptance: [AC-1, AC-2, AC-3, AC-35]
+  milestones: [M0, M1, M2]
+  acceptance: [AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-7, AC-8, AC-9, AC-10, AC-12, AC-18, AC-35]
   spikes: [S1, S2, S3, S4]
 
 tasks:
@@ -99,6 +99,7 @@ tasks:
     category: setup
     role_hint: coder.default
 
+  - id: 0001-04
     title: drydock doctor
     kind: code
     assignee: agent
@@ -341,6 +342,460 @@ tasks:
     touches: ["drydock.yaml", ".github/workflows/**", "Makefile"]
     acceptance: []
     verify: ["go run ./cmd/drydock check --tier all"]
+    risk: high
+    category: setup
+    role_hint: coder.default
+
+  # ---------------------------------------------------------------- M2
+  # Goal: `drydock run <task>` takes one task from tasks.yaml to an open PR.
+  # Not in M2: provider fallback and cooldown (AC-11), Beads, SQLite, budgets and the daemon (M3);
+  # compose services (C2.4), which are validated but not started; claude-code through LiteLLM, which
+  # waits for S3; default images for repos without a devcontainer.json.
+  - id: 0001-20
+    title: Prepare the Drydock host
+    kind: setup
+    assignee: owner
+    milestone: M2
+    description: |
+      Manual owner checklist, written as `docs/setup/host.md` by an agent, carried out by the owner:
+      1. Create the unprivileged `drydock` user, with lingering and its own subordinate ID range.
+      2. Load `tun` at boot, and enable the user's `podman.socket`.
+      3. Rerun `spikes/s4/run.sh podman` as that user, and probe IPv6 egress from the task network
+         (both listed as not verified in S4). Add the results to the S4 write-up.
+      4. Run `claude setup-token` and store the token in a 0600 file under
+         `~/.config/drydock/` of the `drydock` user. Move the GitHub App key there too.
+      5. Install git, bd, the devcontainer CLI and `drydock` for that user.
+    depends_on: [0001-02, 0001-08]
+    touches: ["docs/setup/host.md", "specs/0001-drydock-v1/spikes/S4-sandbox.md"]
+    acceptance: []
+    verify: ["test -s docs/setup/host.md"]
+    risk: high
+    category: setup
+    role_hint: coder.default
+
+  - id: 0001-21
+    title: Global config, and the repo config fields M2 needs
+    kind: code
+    assignee: agent
+    milestone: M2
+    description: |
+      `internal/config/global`: load `~/.config/drydock/config.yaml` with the sections M2 uses:
+      `github`, `endpoints`, `providers`, `roles`, `egress_default`, `checks.max_rounds`,
+      `review.max_rounds`, plus the path of the Claude token file. Secrets are only ever referenced
+      by env var name or file path. The DRYDOCK_GITHUB_* env vars take precedence over the file.
+      Validation: a role's provider and endpoint must exist, and `coder.*` and `fixer` accept only
+      agentic providers. Known sections M2 doesn't use yet are accepted and ignored; unknown keys
+      are errors.
+      `internal/config`: add `env.devcontainer`, `env.services` and `egress.allow` to
+      `drydock.yaml`. Keep the file:line error style of 0001-10.
+    depends_on: [0001-10]
+    touches: ["internal/config/**"]
+    acceptance: [AC-35]
+    verify: ["go test ./internal/config/..."]
+    risk: low
+    category: small-fix
+    role_hint: coder.default
+
+  - id: 0001-22
+    title: Task file loader and touches matching
+    kind: code
+    assignee: agent
+    milestone: M2
+    description: |
+      `internal/task`: parse `tasks.yaml` and return one task with the path of its spec. Reject
+      unknown or duplicate keys, missing or duplicate ids, unknown `depends_on` ids and an empty
+      `touches`. (The full coverage check, AC-17, is M3.) A test loads this repo's own
+      `specs/0001-drydock-v1/tasks.yaml`, so a broken file fails `make check`.
+      Also `OutOfScope(touches, changedFiles)`, with `**` globs, for the scope guard. A rename
+      counts as both its old and its new path.
+    depends_on: []
+    touches: ["internal/task/**"]
+    acceptance: [AC-10, AC-18]
+    verify: ["go test ./internal/task/..."]
+    risk: low
+    category: small-fix
+    role_hint: coder.default
+
+  - id: 0001-23
+    title: Mirrors, task clones and the patch flow
+    kind: code
+    assignee: agent
+    milestone: M2
+    description: |
+      `internal/sandbox/repo` (C2.1): the bare mirror, the `--dissociate` task clone, and the
+      host-owned clone. After the task clone is handed to a container, the host never runs git in
+      it.
+      Patch extraction returns the command to run *inside* the container: a binary diff of the
+      worktree against the base commit, including uncommitted and untracked files. The bytes that
+      come back are untrusted and size-capped.
+      The host applies the patch to the host-owned clone with the C2.1 git settings and a clean git
+      environment, then commits as the App identity. Reject any path with a `.git` component
+      (case-insensitive), submodule entries, and paths or symlinks that leave the repo.
+      Tests use real git in temp dirs and plant a hook, `core.fsmonitor`, a filter and
+      `core.hooksPath` that would each create a canary file. `git fsck` passes on a clone after
+      its mirror is deleted.
+    depends_on: []
+    touches: ["internal/sandbox/repo/**"]
+    acceptance: [AC-6, AC-8]
+    verify: ["go test ./internal/sandbox/repo/..."]
+    risk: high
+    category: feature
+    role_hint: coder.default
+
+  - id: 0001-24
+    title: Devcontainer and compose validation
+    kind: code
+    assignee: agent
+    milestone: M2
+    description: |
+      `internal/sandbox/validate` (C2.2): parse the base commit's devcontainer.json (JSON with
+      comments) and the `env.services` compose file, and refuse everything C2.2 lists. Allow known
+      keys and refuse unknown ones, so a new devcontainer option can't slip through. Also refuse
+      `${localEnv:...}` (it copies host environment variables into the container),
+      devcontainer.json that uses `dockerComposeFile`, and features that aren't pinned by digest.
+      The output is the generated override config of S4 finding 6: Drydock's own network, security
+      options, label and proxy environment, never the repo's `runArgs` as written.
+      Table-driven tests, with one refused case per rule for each file type.
+    depends_on: []
+    touches: ["internal/sandbox/validate/**"]
+    acceptance: [AC-7]
+    verify: ["go test ./internal/sandbox/validate/..."]
+    risk: high
+    category: feature
+    role_hint: coder.default
+
+  - id: 0001-25
+    title: Egress proxy
+    kind: code
+    assignee: agent
+    milestone: M2
+    description: |
+      `internal/egress` and a `drydock egress-proxy` subcommand that runs inside the proxy
+      container (C2.3). Handles CONNECT and absolute-URI HTTP, allows by domain and port, and
+      answers 403 to everything else. Refuses raw IPs. Resolves the name itself, refuses private,
+      loopback and link-local results, and dials the address it checked, so a second lookup can't
+      change the answer.
+      The allowlist is `egress_default`, plus the preset's registries, plus the base commit's
+      `egress.allow`. A built-in list of domains that accept writes is a config error in all three.
+      Confirm the C2.3 claims about which registry domains are read-only, and record the sources.
+      Blocked requests are written as JSON events, deduplicated per (repo, domain, 10 min), without
+      paths or headers. Clock, resolver and dialer are injected.
+    depends_on: [0001-21]
+    touches: ["internal/egress/**", "cmd/drydock/egress*.go"]
+    acceptance: [AC-4]
+    verify: ["go test ./internal/egress/... ./cmd/drydock/..."]
+    risk: high
+    category: feature
+    role_hint: coder.default
+
+  - id: 0001-26
+    title: Pinned Claude Code and Drydock binaries for containers
+    kind: code
+    assignee: agent
+    milestone: M2
+    description: |
+      `internal/sandbox/tools`: download the pinned Claude Code release (2.1.345, per S2) on the
+      host, check it against the sha256 pin, cache it, and generate the local devcontainer feature
+      that installs it root-owned. No network access or package scripts at install time. Also
+      provide the static `drydock` binary that is mounted read-only at `/opt/drydock/bin`, and the
+      minimal image the egress proxy runs in.
+      Checking Anthropic's signed manifest stays a documented manual step when the pin changes.
+    depends_on: []
+    touches: ["internal/sandbox/tools/**"]
+    acceptance: [AC-35]
+    verify: ["go test ./internal/sandbox/tools/..."]
+    risk: high
+    category: feature
+    role_hint: coder.default
+
+  - id: 0001-27
+    title: Sandbox runtime on rootless Podman
+    kind: code
+    assignee: agent
+    milestone: M2
+    description: |
+      `internal/sandbox/runtime`: start and stop a task sandbox. Create the internal network, start
+      the proxy, `devcontainer build` on the default network, `devcontainer up` on the task network,
+      run commands with a wall-clock limit (SIGINT, then SIGKILL), copy files out, tear down. Uses
+      the flags from S4 finding 6 and fully qualified image names.
+      The container environment is built from scratch, never inherited from the host. After start,
+      inspect the container and destroy it if its user, capabilities, security options, mounts or
+      networks differ from the request (C2.2).
+      Teardown also runs on failure and on Ctrl-C, and a new run first removes what a crashed run
+      of the same task left behind. Unit tests use a fake command runner; 0001-38 tests it for real.
+      Startup cost: the per-task proxy is a minimal image holding only the static `drydock` binary,
+      started in parallel with `devcontainer build`. 0001-38 reports how much time the network
+      and proxy add before the task container is up; the owner's target is under 2 s.
+    depends_on: [0001-23, 0001-24, 0001-25, 0001-26]
+    touches: ["internal/sandbox/runtime/**"]
+    acceptance: [AC-4, AC-5, AC-7]
+    verify: ["go test ./internal/sandbox/runtime/..."]
+    risk: high
+    category: feature
+    role_hint: coder.default
+
+  - id: 0001-28
+    title: Host credentials
+    kind: code
+    assignee: agent
+    milestone: M2
+    description: |
+      `internal/auth`: read the GitHub App key and the Claude token file (both must be 0600), sign
+      the App JWT with the standard library, and exchange it for an installation token limited to
+      one repo, renewed before it expires.
+      Secrets use a type that prints as `[redacted]` in logs, errors and JSON.
+      One function builds the model credentials for a container. It returns either the OAuth token
+      or a base URL with its own key, and can't return both.
+    depends_on: [0001-21]
+    touches: ["internal/auth/**"]
+    acceptance: [AC-5, AC-9]
+    verify: ["go test ./internal/auth/..."]
+    risk: high
+    category: feature
+    role_hint: coder.default
+
+  - id: 0001-29
+    title: GitHub client
+    kind: code
+    assignee: agent
+    milestone: M2
+    description: |
+      `internal/github`: a small interface, its REST implementation (standard library only) and a
+      fake for other packages' tests. Operations: push a branch from the host-owned clone, find or
+      create the PR for a branch, update its body, and set a commit status.
+      Only `drydock/<task-id>` branches can be pushed. The token never appears in arguments, URLs,
+      git config on disk or errors. Running it twice gives one branch and one PR.
+    depends_on: [0001-23, 0001-28]
+    touches: ["internal/github/**"]
+    acceptance: [AC-10]
+    verify: ["go test ./internal/github/..."]
+    risk: high
+    category: feature
+    role_hint: coder.default
+
+  - id: 0001-30
+    title: Provider interface and the claude-code provider
+    kind: code
+    assignee: agent
+    milestone: M2
+    description: |
+      `internal/provider`: the interface shared by all providers. A result holds the output, the
+      exit reason (completed, max turns, timeout, rate limited with an optional reset time, error),
+      token usage per resolved model, and the duration.
+      `internal/provider/claudecode`: build the S2 invocation and environment, run it in the
+      sandbox, and parse stream-json as described in S2 finding 5 and "Host run". Abort if
+      `system/init` fails the C3 assertions. A missing `result` event is an error.
+      Refuse to start if the OAuth token and a base URL are both set. Golden files use the event
+      shapes from S2, with placeholder ids.
+    depends_on: [0001-27, 0001-28]
+    touches: ["internal/provider/*.go", "internal/provider/claudecode/**"]
+    acceptance: [AC-9, AC-12]
+    verify: ["go test ./internal/provider/..."]
+    risk: high
+    category: feature
+    role_hint: coder.default
+
+  - id: 0001-31
+    title: openai-compat provider
+    kind: code
+    assignee: agent
+    milestone: M2
+    description: |
+      `internal/provider/openaicompat`: oneshot chat completions against a configured endpoint,
+      called from the host, with optional JSON output. Bounded response size and a timeout. 429,
+      5xx and connection errors map to the exit reasons of 0001-30; acting on them is M3. Records
+      the model the response names, and the LiteLLM deployment header when present.
+      Tests run against `httptest`, never a real endpoint.
+    depends_on: [0001-21, 0001-30]
+    touches: ["internal/provider/openaicompat/**"]
+    acceptance: [AC-12]
+    verify: ["go test ./internal/provider/openaicompat/..."]
+    risk: low
+    category: small-fix
+    role_hint: coder.default
+
+  - id: 0001-32
+    title: Run log
+    kind: code
+    assignee: agent
+    milestone: M2
+    description: |
+      `internal/runlog`: one record per model run with the C3 fields, behind an interface.
+      The M2 implementation appends JSON lines to `~/.local/share/drydock/runs.jsonl`; SQLite
+      replaces it in M3. Records carry a schema version so M3 can import them. Also the artifacts
+      directory per task and run, for transcripts, reports and patches. Files are 0600 and
+      directories 0700.
+    depends_on: []
+    touches: ["internal/runlog/**"]
+    acceptance: [AC-12]
+    verify: ["go test ./internal/runlog/..."]
+    risk: low
+    category: small-fix
+    role_hint: coder.default
+
+  - id: 0001-33
+    title: Coder and fixer
+    kind: code
+    assignee: agent
+    milestone: M2
+    description: |
+      `prompts/`: the coder and fixer prompt templates, embedded in the binary.
+      `internal/agent`: resolve a role to its first candidate, build the prompt, call the provider
+      and write the run-log record, including the prompt hash.
+      The coder gets the task, its spec, the base commit's `AGENTS.md` / `CLAUDE.md` and the
+      instruction to run `drydock check --tier fast`. The fixer gets all failures in one message:
+      the check report, review findings and files outside `touches`. Repo text, tool output and
+      findings go in delimited untrusted-data blocks whose delimiter the content can't forge.
+      Lessons are M5.
+    depends_on: [0001-22, 0001-30, 0001-32]
+    touches: ["prompts/coder*", "prompts/fixer*", "prompts/*.go", "internal/agent/**"]
+    acceptance: [AC-10, AC-12]
+    verify: ["go test ./internal/agent/... ./prompts/..."]
+    risk: high
+    category: feature
+    role_hint: coder.default
+
+  - id: 0001-34
+    title: Checks gate in a fresh sandbox
+    kind: code
+    assignee: agent
+    milestone: M2
+    description: |
+      `internal/gate`: apply the extracted patch to a new clone, start a fresh sandbox with no model
+      credentials, and run `drydock check --tier all` there, then each of the task's `verify`
+      commands. Return the report, plus the exit status and a capped output excerpt per command.
+      The checks come from the base commit's `drydock.yaml`, through a new `drydock check --config
+      <file>` flag, so a patch can't weaken its own gate. Reports read back from the sandbox are
+      untrusted: size-capped and strictly parsed. A missing or unreadable report is a failure.
+    depends_on: [0001-22, 0001-27]
+    touches: ["internal/gate/**", "internal/check/runner/**", "cmd/drydock/check*.go"]
+    acceptance: [AC-10]
+    verify: ["go test ./internal/gate/... ./internal/check/runner/... ./cmd/drydock/..."]
+    risk: high
+    category: feature
+    role_hint: coder.default
+
+  - id: 0001-35
+    title: Intent lens
+    kind: code
+    assignee: agent
+    milestone: M2
+    description: |
+      `internal/review`: the C6 findings schema with fingerprints, and the intent lens: does the
+      patch deliver what the task and its acceptance criteria ask for, and nothing else? Input is
+      the task, the spec and the diff, with the diff in an untrusted-data block.
+      Runs through either provider. With claude-code it runs without tools, in a sandbox that has no
+      clone. Output that doesn't match the schema is retried once and then counts as a blocker, so
+      the lens never passes by accident.
+      The lens runner, consolidation and verifier are M5.
+    depends_on: [0001-31, 0001-33]
+    touches: ["internal/review/**", "prompts/intent*"]
+    acceptance: [AC-10]
+    verify: ["go test ./internal/review/..."]
+    risk: high
+    category: feature
+    role_hint: coder.default
+
+  - id: 0001-36
+    title: Devcontainer for the Drydock repo
+    kind: setup
+    assignee: agent
+    milestone: M2
+    description: |
+      `.devcontainer/devcontainer.json` and its Containerfile: base image pinned by digest, a
+      non-root user, git, and the Go and golangci-lint versions CI uses, with checksums. It must
+      pass the 0001-24 rules, and `make check` must pass inside it with only the Go preset's
+      registries reachable. Hard-protected, so it needs the owner's review.
+    depends_on: [0001-24]
+    touches: [".devcontainer/**"]
+    acceptance: []
+    verify: ["test -s .devcontainer/devcontainer.json"]
+    risk: high
+    category: setup
+    role_hint: coder.default
+
+  - id: 0001-37
+    title: drydock run
+    kind: code
+    assignee: agent
+    milestone: M2
+    description: |
+      `internal/pipeline` and `drydock run <task-id> [--spec dir]`: sandbox, coder, patch, scope
+      guard, checks gate, intent lens, then push, PR and the `drydock/checks` and `drydock/review`
+      statuses on the pushed commit. Failures from the guard, the gate and the lens go back to one
+      fixer, within `checks.max_rounds` and `review.max_rounds`. When the rounds run out, or the
+      provider is limited, stop with "needs human", keep the artifacts and open no PR.
+      Progress goes to stderr, one line per step. Exit 0 with the PR URL, 1 for needs human, 2 for
+      a usage or config error. Refuses `owner` tasks. It prints `depends_on` but doesn't check that
+      those tasks have merged; that is M3.
+      The AC-10 test uses a stub provider, a fake sandbox and the fake GitHub client. For AC-18, one
+      test has the fixer revert the extra file and another has it persist.
+    depends_on: [0001-29, 0001-33, 0001-34, 0001-35]
+    touches: ["internal/pipeline/**", "cmd/drydock/run*.go"]
+    acceptance: [AC-10, AC-18]
+    verify: ["go test ./internal/pipeline/... ./cmd/drydock/..."]
+    risk: high
+    category: feature
+    role_hint: coder.default
+
+  - id: 0001-38
+    title: Sandbox tests on real Podman
+    kind: code
+    assignee: agent
+    milestone: M2
+    description: |
+      `e2e/sandbox`, behind the build tag `podman`: start a real sandbox and check every line of
+      AC-4 and AC-5 from inside it, one refused config from AC-7, and `git fsck` (AC-8). Port the
+      assertions from `spikes/s4/run.sh`. Plant fake credentials in the host environment and confirm
+      that none arrive in the container.
+      Not part of `make check`, because CI and the dev container have no suitable Podman. The owner
+      runs it on the Drydock host and pastes the summary into the PR; `docs/testing-sandbox.md` says
+      how. It must be rerun for every change to `internal/{sandbox,egress}/**`.
+    depends_on: [0001-20, 0001-27]
+    touches: ["e2e/sandbox/**", "docs/testing-sandbox.md"]
+    acceptance: [AC-4, AC-5, AC-7, AC-8]
+    verify: ["go vet -tags podman ./e2e/sandbox/..."]
+    risk: high
+    category: feature
+    role_hint: coder.default
+
+  - id: 0001-39
+    title: Doctor checks for the M2 host
+    kind: code
+    assignee: agent
+    milestone: M2
+    description: |
+      `drydock doctor` reads the global config from 0001-21. New required checks: Podman is rootless
+      and uses netavark, `/dev/net/tun` exists (hint: load the module; if it isn't found, reboot),
+      `podman.socket` is active, and the Claude token file is present with mode 0600. Docker alone
+      no longer passes. "claude in image" stops being a skip: it runs `claude --version` in the
+      built image and compares it with the pin.
+    depends_on: [0001-21, 0001-26]
+    touches: ["internal/doctor/**", "cmd/drydock/doctor*.go"]
+    acceptance: [AC-35]
+    verify: ["go test ./internal/doctor/... ./cmd/drydock/..."]
+    risk: low
+    category: small-fix
+    role_hint: coder.default
+
+  - id: 0001-40
+    title: First real run, and the required statuses
+    kind: setup
+    assignee: owner
+    milestone: M2
+    description: |
+      On the Drydock host, with an agent writing up the results in `docs/status/m2-first-run.md`:
+      1. `drydock doctor` passes, and so does the 0001-38 suite.
+      2. Run a trivial task against a throwaway GitHub repo (the AC-10 smoke test).
+      3. Run a small real task against the Drydock repo, then review and merge its PR.
+      4. Confirm Claude Code works with only `api.anthropic.com` and `platform.claude.com` allowed
+         (left open by S2), and that no secrets are in the artifacts.
+      5. Decide when to make `drydock/checks` and `drydock/review` required in `main-protection`.
+         Hand-made PRs never get these statuses, so they would need the owner's bypass.
+    depends_on: [0001-20, 0001-36, 0001-37, 0001-38, 0001-39]
+    touches: ["docs/status/m2-first-run.md"]
+    acceptance: []
+    verify: ["test -s docs/status/m2-first-run.md"]
     risk: high
     category: setup
     role_hint: coder.default
