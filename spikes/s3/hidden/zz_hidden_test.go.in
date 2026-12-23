@@ -1,0 +1,30 @@
+package main
+
+// Acceptance test for the S3 fixture task. Copied in only after the agent has finished, so the
+// agent never sees it. It drives the CLI through run(), which the fixture already has.
+
+import (
+	"bytes"
+	"testing"
+)
+
+func TestHiddenShout(t *testing.T) {
+	tests := []struct {
+		args []string
+		want string
+		code int
+	}{
+		{[]string{"-name", "Bob", "-shout"}, "HELLO, BOB!\n", 0},
+		{[]string{"-shout"}, "HELLO, WORLD!\n", 0},
+		{[]string{"-name", "Bob"}, "Hello, Bob!\n", 0},
+		{nil, "Hello, world!\n", 0},
+		{[]string{"-shout=false", "-name", "Ada"}, "Hello, Ada!\n", 0},
+	}
+	for _, tt := range tests {
+		var out, errOut bytes.Buffer
+		code := run(tt.args, &out, &errOut)
+		if code != tt.code || out.String() != tt.want {
+			t.Errorf("run(%q) = %d %q, want %d %q", tt.args, code, out.String(), tt.code, tt.want)
+		}
+	}
+}
